@@ -204,7 +204,7 @@ class FlightSession {
 
     function validRemoteNumber(key, low, high) {
         if (_remote == null || !_remote.hasKey(key)) { return null; }
-        var n = _remote[key];
+        var n = (_remote as Dictionary)[key];
         if (!(n instanceof Number) && !(n instanceof Float) && !(n instanceof Double)) {
             return null;
         }
