@@ -17,6 +17,8 @@ class FlightSession {
 
     var mode = 2; // 0 Garmin, 1 XCSoar, 2 Hibrido
     var autoThermal = true;
+    var imperial = false;
+    var demo = false; // Screen review only. Never saved, off at every start.
     var packetCount = 0;
     var rejectedPackets = 0;
     var gpsEvents = 0;
@@ -51,6 +53,9 @@ class FlightSession {
         if (auto == false) {
             autoThermal = false;
         }
+        if (Storage.getValue("imperial_v1") == true) {
+            imperial = true;
+        }
     }
 
     function setMode(nextMode) as Void {
@@ -63,6 +68,17 @@ class FlightSession {
     function toggleAutoThermal() as Void {
         autoThermal = !autoThermal;
         Storage.setValue("auto_thermal_v2", autoThermal);
+        WatchUi.requestUpdate();
+    }
+
+    function toggleUnits() as Void {
+        imperial = !imperial;
+        Storage.setValue("imperial_v1", imperial);
+        WatchUi.requestUpdate();
+    }
+
+    function toggleDemo() as Void {
+        demo = !demo;
         WatchUi.requestUpdate();
     }
 
@@ -106,8 +122,8 @@ class FlightSession {
         var data = message.data;
         if (!(data instanceof Dictionary)) { rejectedPackets += 1; return; }
         if (!data.hasKey("v") || data["v"] != 1 ||
-            !data.hasKey("type") || data["type"] != "telemetry" ||
-            !data.hasKey("origin") || data["origin"] != "xcsoar" ||
+            !data.hasKey("type") || !"telemetry".equals(data["type"]) ||
+            !data.hasKey("origin") || !"xcsoar".equals(data["origin"]) ||
             !data.hasKey("sid") || !(data["sid"] instanceof String) ||
             !data.hasKey("seq") || !(data["seq"] instanceof Number)) {
             rejectedPackets += 1;
@@ -116,7 +132,7 @@ class FlightSession {
         var sid = data["sid"];
         var seq = data["seq"];
         if (sid.length() == 0 || seq < 0) { rejectedPackets += 1; return; }
-        if (sessionId != sid) {
+        if (!sid.equals(sessionId)) {
             sessionId = sid;
             lastSequence = -1;
             _thermalHits = 0;
@@ -202,9 +218,22 @@ class FlightSession {
         return elapsed >= 0 ? elapsed / 60000.0 : 0;
     }
 
+    // Sample values from the design preview, used only while demo is on.
+    private function packet() {
+        if (!demo) { return _remote; }
+        return {
+            "alt_m" => 1482, "agl_m" => 648, "speed_mps" => 17.8, "heading_deg" => 118,
+            "vario_mps" => 2.4, "wind_from_deg" => 315, "wind_mps" => 3.33,
+            "bearing_deg" => 146, "distance_m" => 3400, "wpt" => "Ponto 02",
+            "delta_s" => 260, "flight_s" => 5306, "task_s" => 3472, "ballast_s" => 145,
+            "task_speed_mps" => 21.7, "thermal_bearing_deg" => 60, "thermal_avg_mps" => 1.8
+        };
+    }
+
     function validRemoteNumber(key, low, high) {
-        if (_remote == null || !_remote.hasKey(key)) { return null; }
-        var n = (_remote as Dictionary)[key];
+        var data = packet();
+        if (data == null) { return null; }
+        var n = (data as Dictionary)[key];
         if (!(n instanceof Number) && !(n instanceof Float) && !(n instanceof Double)) {
             return null;
         }
@@ -212,35 +241,50 @@ class FlightSession {
         return n;
     }
 
-    function remoteValue(key) {
-        if (_remote == null) { return null; }
-        if (key == "alt") { return validRemoteNumber("alt_m", -500, 12000); }
-        if (key == "speed") { return validRemoteNumber("speed_mps", 0, 150); }
-        if (key == "heading") { return validRemoteNumber("heading_deg", 0, 360); }
-        if (key == "vario") { return validRemoteNumber("vario_mps", -30, 30); }
+    function waypointName() {
+        var data = packet();
+        if (data == null) { return null; }
+        var name = (data as Dictionary)["wpt"];
+        return name instanceof String ? name : null;
+    }
+
+    function remoteValue(key as String) {
+        if (key.equals("alt")) { return validRemoteNumber("alt_m", -500, 12000); }
+        if (key.equals("speed")) { return validRemoteNumber("speed_mps", 0, 150); }
+        if (key.equals("heading")) { return validRemoteNumber("heading_deg", 0, 360); }
+        if (key.equals("vario")) { return validRemoteNumber("vario_mps", -30, 30); }
         return null;
     }
 
-    function localValue(key) {
-        if (key == "alt") { return _garminAltitude; }
-        if (key == "vario") { return _localVario; }
+    // XCSoar-only fields: hidden in Garmin mode.
+    function xcValue(key, low, high) {
+        if (mode == 0 && !demo) { return null; }
+        return validRemoteNumber(key, low, high);
+    }
+
+    function localValue(key as String) {
+        if (key.equals("alt")) { return _garminAltitude; }
+        if (key.equals("vario")) { return _localVario; }
         if (_gps == null) { return null; }
-        if (key == "speed") { return _gps.speed; }
-        if (key == "heading" && _gps.heading != null &&
+        if (key.equals("speed")) { return _gps.speed; }
+        if (key.equals("heading") && _gps.heading != null &&
             _gps.speed != null && _gps.speed >= 1.0) {
-            return Math.toDegrees(_gps.heading);
+            var degrees = Math.toDegrees(_gps.heading);
+            return degrees < 0 ? degrees + 360 : degrees;
         }
         return null;
     }
 
-    function value(key) {
+    function value(key as String) {
+        if (demo) { return remoteValue(key); }
         if (mode == 0) { return localValue(key); }
         var remote = remoteValue(key);
         if (mode == 1) { return remote; }
         return remote != null ? remote : localValue(key);
     }
 
-    function valueOrigin(key) {
+    function valueOrigin(key as String) {
+        if (demo) { return "D"; }
         if (mode == 0) { return "G"; }
         if (mode == 1) { return "X"; }
         return remoteValue(key) != null ? "X" : "G";

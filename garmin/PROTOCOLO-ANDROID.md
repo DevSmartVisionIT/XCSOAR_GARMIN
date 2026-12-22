@@ -22,6 +22,7 @@ Mensagem ilustrativa para teste, com dicionário de chaves de texto:
 - `v` número 1, `type` igual a `telemetry`, `origin` igual a `xcsoar`.
 - `sid` string não vazia que identifica uma sessão de transmissão; `seq` inteiro não negativo, crescente por sessão.
 - Medidas opcionais: `alt_m` (-500 a 12000), `speed_mps` (0 a 150), `heading_deg` (0 a 360), `vario_mps` (-30 a 30) e `circling` booleano.
+- Medidas opcionais das telas (o relógio já lê; ainda sem comprovação de que o XCSoar as exporta): `agl_m`, `wind_from_deg` (direção de onde o vento vem), `wind_mps`, `bearing_deg` e `distance_m` até o alvo, `wpt` (texto), `delta_s`, `flight_s`, `task_s`, `ballast_s`, `task_speed_mps`, `thermal_bearing_deg` e `thermal_avg_mps`.
 - O relógio rejeita sequência repetida ou fora de ordem; em um novo `sid` reinicia sequência.
 - Qualquer pacote ausente por mais de 5 s é considerado vencido: o valor remoto não poderá ser exibido como recente.
 - A abertura automática de GIRANDO em modo XCSoar/Híbrido exige pelo menos 3 mensagens subsequentes com `circling = true` e `vario_mps > +0.5`. Isto é **apenas um ensaio**, não um detector validado para voo. O relógio não gera IGC.
