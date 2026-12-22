@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XC no pulso · Forerunner 170</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111315; color: #f2f3f5; font: 16px system-ui, sans-serif; font-variant-numeric: tabular-nums }
+  main { width: min(100% - 32px, 520px); padding: 28px 0; text-align: center }
+  h1 { margin: 0; font-size: 1.65rem }
+  p { color: #b9bec5 }
+  .watch { position: relative; margin: 24px auto; width: min(100%, 390px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #000; border: 2px solid #777a7d; box-shadow: 0 0 0 4px #282a2c, 0 0 0 6px #45474a; container-type: inline-size }
+  .page { width: 82%; display: grid; justify-items: center; gap: 3cqw }
+  [hidden] { display: none !important }
+  .status { margin: 0; color: #b9bec5; font-size: 3.6cqw; letter-spacing: .06em }
+  .label { color: #c0c4ca; font-size: 3.6cqw; letter-spacing: .055em; text-transform: uppercase }
+  .alt { font-size: 18cqw; line-height: .95; font-weight: 500; letter-spacing: -.055em }
+  .unit { font-size: 4cqw; font-weight: 500 }
+  .metrics { width: 100%; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #45474a; padding-top: 3cqw }
+  .metrics strong { display: block; font-size: 7.5cqw; font-weight: 500; line-height: 1.05 }
+  .metrics > div + div:nth-child(even) { border-inline-start: 1px solid #45474a }
+  .flight { gap: 0; width: 72% }
+  .flight .status { margin-bottom: 3cqw }
+  .flight-row { display: grid; width: 100%; justify-items: center; gap: 1cqw; padding: 2.5cqw 0 }
+  .flight-row + .flight-row { border-top: 1px solid #45474a }
+  .flight[data-count="4"] .flight-row, .flight[data-count="5"] .flight-row { padding-block: 1.35cqw }
+  .flight[data-count="4"] .flight-value, .flight[data-count="5"] .flight-value { font-size: 8cqw }
+  .flight[data-count="4"] .alt, .flight[data-count="5"] .alt { font-size: 12cqw }
+  .flight-value { font-size: 12cqw; font-weight: 500; line-height: .95; letter-spacing: -.045em }
+  .destination { font-size: 5.5cqw }
+  .course { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; width: 100% }
+  .course .course-arrow { justify-self: center; width: 8cqw; height: 10cqw; transform: rotate(118deg) }
+  .course-wind { display: grid; justify-items: center; gap: .5cqw; color: #d6b3ff; font-size: 3.4cqw; white-space: nowrap }
+  .course-wind .arrow { width: 5cqw; height: 6.5cqw; background: #bf83ff; transform: rotate(135deg) }
+  .dial { display: grid; place-items: center; width: 33cqw; aspect-ratio: 1; border: 1px solid #4c5258; border-radius: 50% }
+  .arrow { width: 15cqw; height: 18cqw; background: #90eed1; clip-path: polygon(50% 0, 100% 64%, 64% 51%, 64% 100%, 36% 100%, 36% 51%, 0 64%); transform: rotate(28deg) }
+  .distance { font-size: 14cqw; font-weight: 500; line-height: 1; letter-spacing: -.04em }
+  .task { gap: 2cqw }
+  .task .metrics { gap: 2.5cqw 1cqw }
+  .task .metrics strong { font-size: 5.6cqw; font-variant-numeric: tabular-nums }
+  .delta { font: 500 13cqw / 1 system-ui; color: #f2cb84 }
+  .climb { gap: 1.5cqw; width: 58% }
+  .climb > :not(.vario-gauge) { position: relative; z-index: 1 }
+  .vario { color: #f2f3f5; font-size: 14cqw; font-weight: 500; line-height: 1; letter-spacing: -.045em }
+  .vario-gauge { position: absolute; inset: 4%; border: 1px solid #35383c; border-radius: 50%; color: #eef5ee; pointer-events: none }
+  .gauge-fill { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 270deg, var(--fill-color, transparent) 0deg var(--rise-arc, 0deg), transparent var(--rise-arc, 0deg) var(--sink-start, 360deg), var(--fill-color, transparent) var(--sink-start, 360deg) 360deg); mask-image: radial-gradient(farthest-side, transparent calc(100% - 3.2cqw), #000 calc(100% - 3.2cqw + 1px)) }
+  .gauge-tick, .gauge-hand { position: absolute; inset: 0; transform: rotate(var(--angle)); }
+  .gauge-tick::before { content: ""; position: absolute; left: 2%; top: 50%; width: 2.7cqw; border-top: 1px solid currentColor; translate: 0 -50%; opacity: .72 }
+  .gauge-tick.major::before { width: 4cqw; border-top-width: 2px }
+  .gauge-tick span { position: absolute; left: 13%; top: 50%; translate: -50% -50%; transform: rotate(calc(0deg - var(--angle))); font: 700 3.5cqw / 1 system-ui }
+  .vario-gauge.imperial .gauge-tick span { font-size: 2.7cqw; left: 15% }
+  .gauge-hand { --angle: var(--needle-angle, 0deg); transition: transform 180ms ease-out }
+  .gauge-hand::before { content: ""; position: absolute; left: 0; top: 50%; translate: 0 -50%; width: 7.7cqw; height: 2.7cqw; background: currentColor; clip-path: polygon(0 50%, 44% 0, 100% 32%, 100% 68%, 44% 100%) }
+  .thermal-pin { position: absolute; inset: 0; transform: rotate(var(--thermal-angle, 0deg)) }
+  .thermal-pin::before { content: ""; position: absolute; left: 5%; top: 50%; translate: 0 -50%; width: 3.6cqw; height: 2.6cqw; background: #ff982e; clip-path: polygon(0 50%, 40% 0, 100% 0, 100% 100%, 40% 100%); border-radius: .45cqw }
+  @media (prefers-reduced-motion: reduce) { .gauge-hand { transition: none } }
+  .gauge-tick.up { color: #77efa0 }
+  .gauge-tick.down { color: #ff7979 }
+  .vario-gauge[data-direction="up"] { color: #77efa0 }
+  .vario-gauge[data-direction="down"] { color: #ff7979 }
+  .vario-gauge[data-direction="up"] .gauge-fill { --fill-color: #279450 }
+  .vario-gauge[data-direction="down"] .gauge-fill { --fill-color: #bc3b45 }
+  .thermal { display: grid; place-items: center; position: relative; width: 28cqw; aspect-ratio: 1; border: 1px solid #58766b; border-radius: 50%; background: radial-gradient(circle, #b9ccc4 0 3%, transparent 4% 35%, #344c43 36% 37%, transparent 38%) }
+  .thermal-center { position: absolute; left: 26%; top: 32%; width: 5cqw; aspect-ratio: 1; border-radius: 50%; background: #90eed1; box-shadow: 0 0 0 4px #90eed14d }
+  .thermal-exit { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; pointer-events: none }
+  .thermal-exit .arrow { width: 9cqw; height: 12cqw; background: #f2cb84 }
+  .thermal.unavailable { background: none; border-style: dashed }
+  .exit { color: #f2cb84; font-size: 4cqw }
+  .wind { display: flex; align-items: center; gap: 2cqw; color: #d6b3ff; font-size: 3.6cqw }
+  .wind .arrow { width: 3.1cqw; height: 4.1cqw; background: #bf83ff; transform: rotate(192deg) }
+  .thermal-index { color: #ffae62; font-size: 3.4cqw }
+  .setup { width: 66%; gap: 2.5cqw }
+  .setup-title { margin: 0; font-size: 6cqw; font-weight: 550 }
+  .setup-status { display: grid; width: 100%; gap: 0 }
+  .setup-status > div { padding: 2cqw 0; border-top: 1px solid #45474a }
+  .setup-status dt { color: #b9bec5; font-size: 3.35cqw; letter-spacing: .06em; text-transform: uppercase }
+  .setup-status dd { margin: .5cqw 0 0; font-size: 5cqw; line-height: 1.1 }
+  .setup-status dd[data-state="ready"] { color: #77efa0 }
+  .setup-status dd[data-state="waiting"] { color: #f2cb84 }
+  .setup-details { margin: 16px auto 0; width: min(100%, 390px); text-align: left }
+  .setup-details details { border-top: 1px solid #45474a; padding: 10px 0 }
+  .setup-details details:last-child { border-bottom: 1px solid #45474a }
+  .setup-details summary { cursor: pointer; font-weight: 600 }
+  .setup-details dl { margin: 10px 0 0; font-size: .9rem }
+  .setup-details dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 4px 0 }
+  .setup-details dt { color: #b9bec5 }
+  .setup-details dd { margin: 0; text-align: right }
+  .field-settings { display: grid; gap: 8px; margin-top: 10px }
+  .field-settings label { display: flex; align-items: center; gap: 8px }
+  .field-settings select { color-scheme: dark; font: inherit }
+  .controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px }
+  button { cursor: pointer; padding: 10px 13px; color: inherit; border: 1px solid #646a72; border-radius: 8px; background: #202327; font: inherit }
+  button[aria-pressed="true"] { background: #e9edf2; color: #111315 }
+  button:disabled { opacity: .55; cursor: default }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+  #note { min-height: 3em; font-size: .92rem }
+</style>
+<main>
+  <h1>XC no pulso</h1>
+  <p>Forerunner 170 · Prévia com dados simulados</p>
+  <div class="watch">
+    <section id="flight" class="page flight" aria-label="Voo" hidden>
+      <p class="status" id="flight-gps">GPS do relógio</p>
+      <div class="flight-row" data-flight-field="course">
+        <span class="label">Rumo solo</span>
+        <div class="course">
+          <div class="arrow course-arrow" id="course-arrow" role="img" aria-label="Rumo sobre o solo, norte para cima"></div>
+          <strong class="flight-value" id="flight-course">118°</strong>
+          <div class="course-wind" id="course-wind">
+            <div class="arrow" role="img" aria-label="Vento de noroeste, seta indica para onde sopra"></div>
+            <span><span id="course-wind-speed">12</span> <span class="speed-unit">km/h</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="flight-row" data-flight-field="agl">
+        <span class="label">Altura AGL</span>
+        <strong class="alt"><span id="flight-agl">648</span> <span class="unit elevation-unit">m</span></strong>
+      </div>
+      <div class="flight-row" data-flight-field="gpsAltitude" hidden>
+        <span class="label">Altitude GPS</span>
+        <strong class="flight-value"><span id="flight-altitude">1.482</span> <span class="unit elevation-unit">m</span></strong>
+      </div>
+      <div class="flight-row" data-flight-field="speed">
+        <span class="label">Vel. solo</span>
+        <strong class="flight-value"><span id="flight-speed">64</span> <span class="unit speed-unit">km/h</span></strong>
+      </div>
+      <div class="flight-row" data-flight-field="vertical" hidden>
+        <span class="label">Vel. vertical</span>
+        <strong class="flight-value"><span id="flight-vertical">+2,4</span> <span class="unit vario-unit">m/s</span></strong>
+      </div>
+    </section>
+    <section id="navigation" class="page" aria-label="Navegação">
+      <p class="status" id="source">XCSoar · próximo ponto</p>
+      <strong class="destination">Ponto 02</strong>
+      <div class="dial" id="navigation-dial" role="img" aria-label="Destino 28 graus à direita do rumo sobre o solo"><div class="arrow"></div></div>
+      <strong class="distance"><span id="navigation-distance">3,4</span> <span class="unit distance-unit">km</span></strong>
+    </section>
+    <section id="task" class="page task" aria-label="Prova" hidden>
+      <p class="status" id="task-source">XCSoar · Prova</p>
+      <strong class="delta" id="delta">+04:20</strong>
+      <span class="label">Delta de chegada AAT</span>
+      <div class="metrics">
+        <div><strong id="flight-time">01:28:16</strong><span class="label">Voo total</span></div>
+        <div><strong id="task-time">00:57:42</strong><span class="label">Prova total</span></div>
+        <div><strong id="ballast-time">02:35</strong><span class="label">Lastro restante</span></div>
+        <div><strong id="task-speed">78 km/h</strong><span class="label">Média da prova</span></div>
+      </div>
+    </section>
+    <section id="climb" class="page climb" aria-label="Climb" hidden>
+      <div class="vario-gauge" id="vario-gauge" aria-hidden="true">
+        <div class="gauge-fill"></div>
+        <div class="thermal-pin" id="thermal-pin" hidden></div>
+        <div class="gauge-hand"></div>
+      </div>
+      <p class="status" id="climb-source">XCSoar · Climb</p>
+      <strong class="vario" id="vario"><span id="vario-value">+2,4</span> <span class="unit vario-unit">m/s</span></strong>
+      <div class="thermal" id="thermal">
+        <span class="thermal-center" id="thermal-center" role="img" aria-label="Centro estimado da térmica à esquerda e à frente"></span>
+        <div class="thermal-exit" id="thermal-exit" role="img" aria-label="Saída para o próximo ponto, 28 graus à direita">
+          <div class="arrow" aria-hidden="true"></div>
+        </div>
+      </div>
+      <span class="label" id="thermal-label">Centro da térmica</span>
+      <span class="thermal-index" id="thermal-index" hidden></span>
+      <strong class="exit" id="climb-exit">Saída · Ponto 02</strong>
+      <div class="wind" id="climb-wind"><div class="arrow" aria-hidden="true"></div><span id="wind-label">Vento de NO · 12 km/h</span></div>
+    </section>
+    <section id="units" class="page setup" aria-label="Unidades e escala" hidden>
+      <h2 class="setup-title">Unidades e escala</h2>
+      <dl class="setup-status">
+        <div><dt>Sistema</dt><dd id="units-system"></dd></div>
+        <div><dt>Altura · velocidade · distância</dt><dd id="units-flight"></dd></div>
+        <div><dt>Escala do variômetro</dt><dd id="units-vario"></dd></div>
+      </dl>
+    </section>
+    <section id="setup" class="page setup" aria-label="Configuração" hidden>
+      <h2 class="setup-title">Configuração</h2>
+      <dl class="setup-status">
+        <div><dt>XCSoar</dt><dd id="setup-link"></dd></div>
+        <div><dt>GPS do relógio</dt><dd id="setup-gps"></dd></div>
+        <div><dt>Prova</dt><dd id="setup-task"></dd></div>
+      </dl>
+    </section>
+  </div>
+  <div class="controls" aria-label="Controles da simulação">
+    <button type="button" data-page="navigation" aria-pressed="true">Navegação</button>
+    <button type="button" data-page="task" aria-pressed="false">Prova</button>
+    <button type="button" data-page="climb" aria-pressed="false">Climb</button>
+    <button type="button" data-page="flight" aria-pressed="false">Voo</button>
+    <button type="button" data-page="setup" aria-pressed="false">Configuração</button>
+  </div>
+  <div class="controls" style="margin-top: 12px">
+    <button type="button" id="connection">Simular perda de conexão</button>
+    <button type="button" id="next-vario" hidden>Simular voo nivelado</button>
+    <button type="button" id="integrate-thermal" hidden>Simular integração da térmica</button>
+    <button type="button" id="sound" hidden>Testar som de subida</button>
+    <button type="button" id="gps-test" hidden>Simular perda de GPS</button>
+    <button type="button" id="task-sync" hidden>Simular sincronização da prova</button>
+    <button type="button" id="open-units" hidden>Unidades e escala</button>
+  </div>
+  <div class="controls" id="unit-controls" hidden style="margin-top: 12px">
+    <button type="button" data-units="metric" aria-pressed="true">Métrico</button>
+    <button type="button" data-units="imperial" aria-pressed="false">Imperial</button>
+    <button type="button" id="back-setup">Voltar à configuração</button>
+  </div>
+  <div class="setup-details" id="setup-details" hidden>
+    <details open>
+      <summary>Dados da tela Voo</summary>
+      <div class="field-settings">
+        <label>Quantidade máxima
+          <select id="field-limit">
+            <option value="1">1 campo</option>
+            <option value="2">2 campos</option>
+            <option value="3" selected>3 campos</option>
+            <option value="4">4 campos</option>
+            <option value="5">5 campos</option>
+          </select>
+        </label>
+        <label><input type="checkbox" data-field-choice="agl"> Altura AGL</label>
+        <label><input type="checkbox" data-field-choice="course"> Rumo sobre o solo</label>
+        <label><input type="checkbox" data-field-choice="speed"> Velocidade sobre o solo</label>
+        <label><input type="checkbox" data-field-choice="gpsAltitude"> Altitude GPS</label>
+        <label><input type="checkbox" data-field-choice="vertical"> Velocidade vertical</label>
+        <span id="field-count" aria-live="polite"></span>
+      </div>
+    </details>
+    <details open>
+      <summary>Integração XCSoar</summary>
+      <dl>
+        <div><dt>Origem</dt><dd>XCSoar no Android</dd></div>
+        <div><dt>Conexão com relógio</dt><dd>Garmin Connect</dd></div>
+        <div><dt>Última sincronização da prova</dt><dd id="sync-time">—</dd></div>
+      </dl>
+    </details>
+    <details open>
+      <summary>Validação do GPS do relógio</summary>
+      <dl>
+        <div><dt>Qualidade da posição</dt><dd id="gps-quality"></dd></div>
+        <div><dt>Satélites usados · simulação</dt><dd id="gps-satellites"></dd></div>
+      </dl>
+    </details>
+    <details open>
+      <summary>Prova recebida</summary>
+      <p id="task-empty">Aguardando a primeira sincronização nesta sessão.</p>
+      <dl id="task-summary" hidden>
+        <div><dt>Nome</dt><dd>Treino AAT</dd></div>
+        <div><dt>Tipo</dt><dd>AAT</dd></div>
+        <div><dt>Tempo mínimo</dt><dd>02:00 h</dd></div>
+        <div><dt>Distância planejada</dt><dd id="planned-distance">162 km</dd></div>
+        <div><dt>Sequência</dt><dd>Largada · P01 · P02 · Chegada</dd></div>
+        <div><dt>Próximo ponto</dt><dd>Ponto 02</dd></div>
+      </dl>
+    </details>
+  </div>
+  <p id="note" aria-live="polite"></p>
+</main>
+<script>
+  const pages = document.querySelectorAll("[data-page]");
+  const source = document.getElementById("source");
+  const connection = document.getElementById("connection");
+  const note = document.getElementById("note");
+  const sound = document.getElementById("sound");
+  const nextVario = document.getElementById("next-vario");
+  const thermal = document.getElementById("thermal");
+  const vario = document.getElementById("vario");
+  const varioGauge = document.getElementById("vario-gauge");
+  const thermalPin = document.getElementById("thermal-pin");
+  const thermalIndex = document.getElementById("thermal-index");
+  const integrateThermal = document.getElementById("integrate-thermal");
+  const gpsTest = document.getElementById("gps-test");
+  const taskSync = document.getElementById("task-sync");
+  const setupDetails = document.getElementById("setup-details");
+  const unitButtons = document.querySelectorAll("[data-units]");
+  const fieldChoices = [...document.querySelectorAll("[data-field-choice]")];
+  const flightRows = document.querySelectorAll("[data-flight-field]");
+  const fieldLimit = document.getElementById("field-limit");
+  const unitSystems = {
+    metric: { name: "Métrico", elevation: "m", speed: "km/h", distance: "km", vario: "m/s", heightFactor: 1, travelFactor: 1, rateFactor: 1, gaugeLimit: 10, majorStep: 2, varioDecimals: 1 },
+    imperial: { name: "Imperial", elevation: "ft", speed: "mph", distance: "mi", vario: "ft/min", heightFactor: 3.28084, travelFactor: 0.621371, rateFactor: 196.8504, gaugeLimit: 2000, majorStep: 400, varioDecimals: 0 }
+  };
+  const defaultFields = ["agl", "course", "speed"];
+  const settingsKey = "xc-forerunner170-display";
+  const tickMarks = [];
+  const varioSamples = [
+    { xcsoar: 2.4, local: 2.1, direction: "up", label: "subida" },
+    { xcsoar: 0, local: 0, direction: "level", label: "voo nivelado" },
+    { xcsoar: -1.8, local: -1.6, direction: "down", label: "descida" }
+  ];
+  const startedAt = performance.now();
+  let activePage = "navigation";
+  let connected = true;
+  let varioSampleIndex = 0;
+  let integratedThermal = false;
+  let gpsFix = true;
+  let lastTaskSync = null;
+  let unitSystem = "metric";
+  let visibleFieldLimit = 3;
+  let selectedFields = new Set(defaultFields);
+
+  function restoreSettings() {
+    try {
+      const settings = JSON.parse(localStorage.getItem(settingsKey));
+      if (!settings) return;
+      if (Object.hasOwn(unitSystems, settings.units)) unitSystem = settings.units;
+      if (Number.isInteger(settings.limit) && settings.limit >= 1 && settings.limit <= fieldChoices.length) visibleFieldLimit = settings.limit;
+      if (Array.isArray(settings.fields)) {
+        const valid = fieldChoices.map(input => input.dataset.fieldChoice).filter(field => settings.fields.includes(field));
+        if (valid.length) selectedFields = new Set(valid);
+      }
+    } catch {
+      // The preview can still use preferences for the current session.
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(settingsKey, JSON.stringify({ units: unitSystem, limit: visibleFieldLimit, fields: [...selectedFields] }));
+    } catch {
+      // Storage may be unavailable when the preview is embedded.
+    }
+  }
+
+  function formatNumber(value, decimals = 0) {
+    return value.toLocaleString("pt-BR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
+
+  function gaugeAngle(rate) {
+    const units = unitSystems[unitSystem];
+    const displayedRate = rate * units.rateFactor;
+    return Math.max(-1, Math.min(1, displayedRate / units.gaugeLimit)) * 165;
+  }
+
+  function renderGaugeScale() {
+    const units = unitSystems[unitSystem];
+    for (const mark of tickMarks.splice(0)) mark.remove();
+    varioGauge.classList.toggle("imperial", unitSystem === "imperial");
+    for (let rate = -units.gaugeLimit; rate <= units.gaugeLimit; rate += units.majorStep / 2) {
+      const tick = document.createElement("div");
+      tick.className = rate > 0 ? "gauge-tick up" : rate < 0 ? "gauge-tick down" : "gauge-tick";
+      tick.style.setProperty("--angle", `${rate * 165 / units.gaugeLimit}deg`);
+      if (rate % units.majorStep === 0) {
+        tick.classList.add("major");
+        const label = document.createElement("span");
+        const sign = rate > 0 ? "+" : rate < 0 ? "−" : "";
+        label.textContent = sign + Math.abs(rate);
+        tick.append(label);
+      }
+      varioGauge.insertBefore(tick, thermalPin);
+      tickMarks.push(tick);
+    }
+  }
+
+  function updateVario() {
+    const units = unitSystems[unitSystem];
+    const sample = varioSamples[varioSampleIndex];
+    const rate = connected ? sample.xcsoar : sample.local;
+    const sign = rate > 0 ? "+" : rate < 0 ? "−" : "";
+    const value = sign + formatNumber(Math.abs(rate) * units.rateFactor, units.varioDecimals);
+    document.getElementById("vario-value").textContent = value;
+    document.getElementById("flight-vertical").textContent = value;
+    vario.dataset.direction = sample.direction;
+    varioGauge.dataset.direction = sample.direction;
+    const angle = gaugeAngle(rate);
+    varioGauge.style.setProperty("--needle-angle", `${angle}deg`);
+    varioGauge.style.setProperty("--rise-arc", `${Math.max(0, angle)}deg`);
+    varioGauge.style.setProperty("--sink-start", `${360 + Math.min(0, angle)}deg`);
+    const nextSample = varioSamples[(varioSampleIndex + 1) % varioSamples.length];
+    nextVario.textContent = `Simular ${nextSample.label}`;
+  }
+
+  function formatTime(seconds, showHours = true) {
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const parts = showHours ? [hours, minutes, seconds % 60] : [Math.floor(seconds / 60), seconds % 60];
+    return parts.map(part => String(part).padStart(2, "0")).join(":");
+  }
+
+  function updateClocks() {
+    const elapsed = Math.floor((performance.now() - startedAt) / 1000);
+    document.getElementById("flight-time").textContent = formatTime(5296 + elapsed);
+    document.getElementById("task-time").textContent = formatTime(3462 + elapsed);
+    document.getElementById("ballast-time").textContent = formatTime(Math.max(0, 155 - elapsed), false);
+  }
+
+  function setSetupStatus(id, value, ready) {
+    const field = document.getElementById(id);
+    field.textContent = value;
+    field.dataset.state = ready ? "ready" : "waiting";
+  }
+
+  function renderSetup() {
+    const visible = activePage === "setup";
+    const hasTask = lastTaskSync !== null;
+    setupDetails.hidden = !visible;
+    gpsTest.hidden = !visible;
+    taskSync.hidden = !visible;
+    document.getElementById("open-units").hidden = !visible;
+    taskSync.disabled = !connected;
+    gpsTest.textContent = gpsFix ? "Simular perda de GPS" : "Simular aquisição de GPS";
+    setSetupStatus("setup-link", connected ? "Conectado" : "Desconectado", connected);
+    setSetupStatus("setup-gps", gpsFix ? "Posição válida" : "Buscando satélites", gpsFix);
+    const taskStatus = connected ? "Recebida" : "Cópia salva";
+    setSetupStatus("setup-task", hasTask ? taskStatus : "Aguardando envio", hasTask);
+    document.getElementById("sync-time").textContent = lastTaskSync ?? "—";
+    document.getElementById("gps-quality").textContent = gpsFix ? "Boa" : "Sem fixação";
+    document.getElementById("gps-satellites").textContent = gpsFix ? "11" : "—";
+    document.getElementById("task-empty").hidden = hasTask;
+    document.getElementById("task-summary").hidden = !hasTask;
+  }
+
+  function renderFields() {
+    const visibleFields = fieldChoices.map(input => input.dataset.fieldChoice)
+      .filter(field => selectedFields.has(field)).slice(0, visibleFieldLimit);
+    for (const row of flightRows) row.hidden = !visibleFields.includes(row.dataset.flightField);
+    for (const input of fieldChoices) {
+      input.checked = selectedFields.has(input.dataset.fieldChoice);
+      input.disabled = input.checked && selectedFields.size === 1;
+    }
+    fieldLimit.value = String(visibleFieldLimit);
+    document.getElementById("flight").dataset.count = String(visibleFields.length);
+    document.getElementById("field-count").textContent = `${visibleFields.length} de ${selectedFields.size} campos marcados na tela. A lista define a prioridade.`;
+  }
+
+  function render() {
+    const units = unitSystems[unitSystem];
+    for (const button of pages) {
+      const selected = button.dataset.page === activePage;
+      document.getElementById(button.dataset.page).hidden = !selected;
+      button.setAttribute("aria-pressed", String(selected));
+    }
+    document.getElementById("units").hidden = activePage !== "units";
+    document.getElementById("unit-controls").hidden = activePage !== "units";
+    for (const button of unitButtons) button.setAttribute("aria-pressed", String(button.dataset.units === unitSystem));
+    document.getElementById("units-system").textContent = units.name;
+    document.getElementById("units-flight").textContent = `${units.elevation} · ${units.speed} · ${units.distance}`;
+    document.getElementById("units-vario").textContent = `±${formatNumber(units.gaugeLimit)} ${units.vario}`;
+    for (const field of ["elevation", "speed", "distance", "vario"]) {
+      for (const label of document.querySelectorAll(`.${field}-unit`)) label.textContent = units[field];
+    }
+    renderFields();
+    const canNavigate = connected || gpsFix;
+    source.textContent = connected ? "XCSoar · próximo ponto" : gpsFix ? "Ponto salvo · GPS local" : "Ponto salvo · sem GPS";
+    document.getElementById("flight-gps").textContent = gpsFix ? "GPS do relógio" : "Buscando satélites";
+    document.getElementById("flight-course").textContent = gpsFix ? "118°" : "—";
+    document.getElementById("flight-agl").textContent = connected ? formatNumber(648 * units.heightFactor) : "—";
+    document.getElementById("flight-altitude").textContent = gpsFix ? formatNumber(1482 * units.heightFactor) : "—";
+    document.getElementById("flight-speed").textContent = gpsFix ? formatNumber(64 * units.travelFactor) : "—";
+    document.getElementById("navigation-dial").style.visibility = canNavigate ? "visible" : "hidden";
+    document.getElementById("navigation-distance").textContent = canNavigate ? formatNumber(3.4 * units.travelFactor, 1) : "—";
+    document.getElementById("climb-exit").style.visibility = canNavigate ? "visible" : "hidden";
+    document.getElementById("thermal-exit").hidden = !canNavigate;
+    document.getElementById("climb-wind").hidden = !connected;
+    document.getElementById("course-arrow").style.visibility = gpsFix ? "visible" : "hidden";
+    document.getElementById("course-wind").style.visibility = connected ? "visible" : "hidden";
+    document.getElementById("course-wind-speed").textContent = formatNumber(12 * units.travelFactor);
+    document.getElementById("wind-label").textContent = `Vento de NO · ${formatNumber(12 * units.travelFactor)} ${units.speed}`;
+    document.getElementById("planned-distance").textContent = `${formatNumber(162 * units.travelFactor)} ${units.distance}`;
+    connection.textContent = connected ? "Simular perda de conexão" : "Simular reconexão";
+    document.getElementById("task-source").textContent = connected ? "XCSoar · Prova" : "Cronômetros locais";
+    document.getElementById("delta").textContent = connected ? "+04:20" : "—";
+    document.getElementById("task-speed").textContent = connected ? `${formatNumber(78 * units.travelFactor)} ${units.speed}` : "—";
+    document.getElementById("climb-source").textContent = connected ? "XCSoar · Climb" : "Climb · barômetro local";
+    updateVario();
+    document.getElementById("thermal-center").hidden = !connected;
+    thermal.classList.toggle("unavailable", !connected);
+    document.getElementById("thermal-label").textContent = connected ? "Centro da térmica" : "Centro indisponível";
+    sound.hidden = activePage !== "climb";
+    nextVario.hidden = activePage !== "climb";
+    integrateThermal.hidden = activePage !== "climb";
+    integrateThermal.disabled = !connected;
+    integrateThermal.textContent = integratedThermal ? "Reiniciar integração da térmica" : "Simular integração da térmica";
+    thermalPin.hidden = !connected || !integratedThermal;
+    thermalIndex.hidden = thermalPin.hidden;
+    thermalIndex.textContent = `Média da térmica +${formatNumber(1.8 * units.rateFactor, units.varioDecimals)} ${units.vario}`;
+    thermalPin.style.setProperty("--thermal-angle", `${gaugeAngle(1.8)}deg`);
+    renderSetup();
+    if (activePage === "flight") {
+      note.textContent = !gpsFix
+        ? "Rumo, velocidade sobre o solo e altitude GPS aguardam posição válida no relógio."
+        : connected
+        ? "Altura AGL é a distância vertical até o terreno abaixo, recebida do XCSoar nesta prévia."
+        : "O Garmin continua usando o GPS local. AGL fica indisponível sem os dados de terreno do XCSoar.";
+    } else if (activePage === "navigation") {
+      note.textContent = connected
+        ? "A seta aponta para o próximo ponto em relação ao rumo sobre o solo."
+        : gpsFix
+          ? "O relógio usa o GPS e as coordenadas salvas para atualizar a direção e a distância ao último ponto recebido."
+          : "O ponto está salvo. A direção e a distância voltam quando o relógio obtiver uma posição válida.";
+    } else if (activePage === "task") {
+      note.textContent = connected
+        ? "Delta positivo indica chegada projetada após o tempo mínimo AAT. O lastro mostra a contagem para terminar o alijamento."
+        : "Voo e prova continuam a contar a partir dos horários já conhecidos. O lastro segue o cronômetro iniciado. A projeção de chegada e a média da prova ficam indisponíveis.";
+    } else if (activePage === "climb") {
+      note.textContent = connected
+        ? "O marcador verde indica o centro estimado da térmica. A seta âmbar indica o próximo ponto para a saída em molinete."
+        : gpsFix
+          ? "A subida é estimada pelo barômetro. A seta âmbar continua apontando para o último ponto salvo."
+          : "A subida é estimada pelo barômetro. A seta de saída aguarda uma posição válida.";
+    } else if (activePage === "units") {
+      note.textContent = "A mudança de unidades se aplica a todas as telas. Rumo continua em graus e os tempos ficam em horas, minutos e segundos.";
+    } else {
+      note.textContent = connected
+        ? "O relógio valida seu próprio GPS. Use a sincronização simulada para conferir a prova recebida."
+        : "A sincronização fica indisponível até reconectar. O GPS do relógio pode ser validado separadamente.";
+    }
+  }
+
+  for (const button of pages) {
+    button.addEventListener("click", () => {
+      activePage = button.dataset.page;
+      render();
+    });
+  }
+  for (const button of unitButtons) {
+    button.addEventListener("click", () => {
+      unitSystem = button.dataset.units;
+      saveSettings();
+      renderGaugeScale();
+      render();
+    });
+  }
+  for (const input of fieldChoices) {
+    input.addEventListener("change", () => {
+      if (input.checked) selectedFields.add(input.dataset.fieldChoice);
+      else if (selectedFields.size > 1) selectedFields.delete(input.dataset.fieldChoice);
+      saveSettings();
+      renderFields();
+    });
+  }
+  fieldLimit.addEventListener("change", () => {
+    visibleFieldLimit = Number(fieldLimit.value);
+    saveSettings();
+    renderFields();
+  });
+  document.getElementById("open-units").addEventListener("click", () => {
+    activePage = "units";
+    render();
+  });
+  document.getElementById("back-setup").addEventListener("click", () => {
+    activePage = "setup";
+    render();
+  });
+  connection.addEventListener("click", () => {
+    connected = !connected;
+    render();
+  });
+  nextVario.addEventListener("click", () => {
+    varioSampleIndex = (varioSampleIndex + 1) % varioSamples.length;
+    updateVario();
+  });
+  integrateThermal.addEventListener("click", () => {
+    if (!connected) return;
+    integratedThermal = !integratedThermal;
+    render();
+  });
+  gpsTest.addEventListener("click", () => {
+    gpsFix = !gpsFix;
+    render();
+  });
+  taskSync.addEventListener("click", () => {
+    if (!connected) return;
+    lastTaskSync = new Date().toLocaleTimeString("pt-BR");
+    renderSetup();
+    note.textContent = "Prova de exemplo recebida. Confira o tipo, o tempo mínimo e a sequência de pontos.";
+  });
+  sound.addEventListener("click", async () => {
+    if (!window.AudioContext) {
+      note.textContent = "O navegador não oferece a demonstração de áudio.";
+      return;
+    }
+    let audio;
+    try {
+      audio = new AudioContext();
+      await audio.resume();
+      const start = audio.currentTime;
+      for (const offset of [0, 0.28, 0.56]) {
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+        tone.frequency.value = 900;
+        volume.gain.value = 0.08;
+        tone.connect(volume).connect(audio.destination);
+        tone.start(start + offset);
+        tone.stop(start + offset + 0.12);
+        if (offset === 0.56) tone.onended = () => audio.close();
+      }
+    } catch {
+      if (audio) await audio.close();
+      note.textContent = "Não foi possível tocar o som neste navegador.";
+    }
+  });
+  restoreSettings();
+  renderGaugeScale();
+  render();
+  updateClocks();
+  setInterval(updateClocks, 250);
+</script>
+</html>
