@@ -77,13 +77,13 @@ class Ballast {
 // Long-press UP on the ballast page.
 module BallastMenu {
     function open(ballast) as Void {
-        var menu = new WatchUi.Menu2({:title => "LASTRO"});
-        menu.addItem(new WatchUi.MenuItem("Tempo total", Ballast.clock(ballast.total), :total, {}));
+        var menu = new WatchUi.Menu2({:title => L.t("LASTRO")});
+        menu.addItem(new WatchUi.MenuItem(L.t("Tempo total"), Ballast.clock(ballast.total), :total, {}));
         menu.addItem(new WatchUi.MenuItem("+1 min", null, 60, {}));
         menu.addItem(new WatchUi.MenuItem("-1 min", null, -60, {}));
         menu.addItem(new WatchUi.MenuItem("+10 s", null, 10, {}));
         menu.addItem(new WatchUi.MenuItem("-10 s", null, -10, {}));
-        menu.addItem(new WatchUi.MenuItem("Encher", "Lastro completo", :fill, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Encher"), L.t("Lastro completo"), :fill, {}));
         WatchUi.pushView(menu, new BallastDelegate(ballast, menu), WatchUi.SLIDE_LEFT);
     }
 }
@@ -102,7 +102,7 @@ class BallastDelegate extends WatchUi.Menu2InputDelegate {
         var id = item.getId();
         if (id == :fill) {
             _ballast.fill();
-            item.setSubLabel("Cheio");
+            item.setSubLabel(L.t("Cheio"));
         } else if (id instanceof Number) {
             _ballast.adjust(id);
         }

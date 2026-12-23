@@ -52,10 +52,10 @@ class Logbook {
     }
 
     function typeName(value) {
-        if (value == COMPETITION) { return "COMPETICAO"; }
-        if (value == INSTRUCTION) { return "INSTRUCAO"; }
-        if (value == NAVIGATION) { return "NAVEGACAO"; }
-        return "VOO LOCAL";
+        if (value == COMPETITION) { return L.t("COMPETICAO"); }
+        if (value == INSTRUCTION) { return L.t("INSTRUCAO"); }
+        if (value == NAVIGATION) { return L.t("NAVEGACAO"); }
+        return L.t("VOO LOCAL");
     }
 
     function cycleType() as Void {

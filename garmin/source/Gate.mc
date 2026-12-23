@@ -120,33 +120,33 @@ class Gate {
 module GateMenu {
     function open(session) as Void {
         var gate = session.gate;
-        var menu = new WatchUi.Menu2({:title => "LARGADA"});
+        var menu = new WatchUi.Menu2({:title => L.t("LARGADA")});
         menu.addItem(new WatchUi.MenuItem("+1 min", delay(gate), 1, {}));
         menu.addItem(new WatchUi.MenuItem("-1 min", null, -1, {}));
         menu.addItem(new WatchUi.MenuItem("+5 min", null, 5, {}));
         menu.addItem(new WatchUi.MenuItem("-5 min", null, -5, {}));
-        menu.addItem(new WatchUi.MenuItem("Nome do ponto 01", gate.point, :name, {}));
-        menu.addItem(new WatchUi.MenuItem("Proa +10", course(gate), :up10, {}));
-        menu.addItem(new WatchUi.MenuItem("Proa -10", null, :down10, {}));
-        menu.addItem(new WatchUi.MenuItem("Proa +1", null, :up1, {}));
-        menu.addItem(new WatchUi.MenuItem("Proa -1", null, :down1, {}));
-        menu.addItem(new WatchUi.MenuItem("Marcar ponto 0", zeroText(gate), :zero, {}));
-        menu.addItem(new WatchUi.MenuItem("Cancelar aviso", null, :cancel, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Nome do ponto 01"), gate.point, :name, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Proa +10"), course(gate), :up10, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Proa -10"), null, :down10, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Proa +1"), null, :up1, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Proa -1"), null, :down1, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Marcar ponto 0"), zeroText(gate), :zero, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Cancelar aviso"), null, :cancel, {}));
         WatchUi.pushView(menu, new GateDelegate(session, menu), WatchUi.SLIDE_LEFT);
     }
 
     function delay(gate) {
         var now = Time.now().value();
-        return gate.counting(now) ? "Abre " + Gate.time(gate.openAt)
-            : "Aviso de " + gate.minutes.format("%d") + " min";
+        return gate.counting(now) ? L.t("Abre ") + Gate.time(gate.openAt)
+            : L.t("Aviso de ") + gate.minutes.format("%d") + " min";
     }
 
     function zeroText(gate) {
-        return gate.zero == null ? "Na decolagem" : "Marcado aqui";
+        return gate.zero == null ? L.t("Na decolagem") : L.t("Marcado aqui");
     }
 
     function course(gate) {
-        return gate.bearing == null ? "--" : gate.bearing.format("%d") + " graus";
+        return gate.bearing == null ? "--" : gate.bearing.format("%d") + L.t(" graus");
     }
 }
 
@@ -173,9 +173,9 @@ class GateDelegate extends WatchUi.Menu2InputDelegate {
             _gate.adjust(id, Time.now().value());
         } else if (id == :cancel) {
             _gate.cancel();
-            item.setSubLabel("Cancelado");
+            item.setSubLabel(L.t("Cancelado"));
         } else if (id == :zero) {
-            item.setSubLabel(_session.markZero() ? "Marcado aqui" : "Sem GPS");
+            item.setSubLabel(_session.markZero() ? L.t("Marcado aqui") : L.t("Sem GPS"));
         } else if (id == :up10) {
             _gate.turnBearing(10);
         } else if (id == :down10) {

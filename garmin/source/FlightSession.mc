@@ -42,6 +42,7 @@ class FlightSession {
     var mode = 2; // 0 Garmin, 1 XCSoar, 2 Hibrido
     var autoThermal = true;
     var sound = true;                    // Vario beeps.
+    var pitch = 1;                       // Beeps: 0 low, 1 middle, 2 high.
     private var _varioSound;
     var recorder;                        // Garmin activity of the flight.
     private var _circling;
@@ -113,6 +114,8 @@ class FlightSession {
         recorder = new FlightRecorder();
         _circling = new Circling();
         if (Storage.getValue("vario_sound") == false) { sound = false; }
+        var savedPitch = Storage.getValue("vario_pitch");
+        if (savedPitch instanceof Number) { pitch = savedPitch; }
         log = new Logbook("log_");
         ballast = new Ballast("ballast_");
         gate = new Gate("gate_");
@@ -542,7 +545,7 @@ class FlightSession {
             setCommand(CMD_IDLE);
         }
         if (changed) {
-            notify(state ? "ARMADO" : "DESARMADO");
+            notify(state ? L.t("ARMADO") : L.t("DESARMADO"));
             if (state) { beep(false); }
         }
     }
@@ -559,14 +562,14 @@ class FlightSession {
 
     private function pointReached(data as Dictionary, index) as Void {
         var points = data["task_points"];
-        var name = "PONTO";
+        var name = L.t("PONTO");
         if (points instanceof Array && index < points.size() && points[index] instanceof Array) {
             var first = (points[index] as Array)[0];
             if (first instanceof String) {
                 name = first.length() > 8 ? first.substring(0, 8) as String : first;
             }
         }
-        notify(name + " BATIDO");
+        notify(name + L.t(" BATIDO"));
         beep(false);
     }
 
@@ -575,10 +578,51 @@ class FlightSession {
     private function beep(alarm) as Void {
         if (!(Attention has :playTone) || !(Attention has :ToneProfile)) { return; }
         var tones = alarm
-            ? [new Attention.ToneProfile(2000, 350), new Attention.ToneProfile(1200, 350)]
-            : [new Attention.ToneProfile(2400, 120), new Attention.ToneProfile(3200, 150)];
+            ? [new Attention.ToneProfile(VarioSound.tuned(2000, pitch), 350),
+                new Attention.ToneProfile(VarioSound.tuned(1200, pitch), 350)]
+            : [new Attention.ToneProfile(VarioSound.tuned(2400, pitch), 120),
+                new Attention.ToneProfile(VarioSound.tuned(3200, pitch), 150)];
         _varioSound.hold(alarm ? 3000 : 600);
         Attention.playTone({:toneProfile => tones, :repeatCount => alarm ? 3 : 0});
+    }
+
+    function nextLanguage() as Void {
+        L.next();
+        notify(L.name());
+        WatchUi.requestUpdate();
+    }
+
+    function pitchName() {
+        return pitch == 0 ? L.t("Grave") : (pitch == 2 ? L.t("Agudo") : L.t("Medio"));
+    }
+
+    function nextPitch() as Void {
+        pitch = (pitch + 1) % 3;
+        Storage.setValue("vario_pitch", pitch);
+        testSound();
+    }
+
+    // Vario beeps, the short alert and the long alarm in a row, so the pilot can
+    // check on the ground. The screen says why when nothing can be heard.
+    function testSound() as Void {
+        if (!(Attention has :playTone) || !(Attention has :ToneProfile)) {
+            notify(L.t("SEM SOM"));
+        } else if (!System.getDeviceSettings().tonesOn) {
+            notify(L.t("SONS DESLIGADOS"));
+        } else {
+            var tones = [];
+            var notes = [[1140, 100], [0, 450], [1140, 100], [0, 450], [1140, 100], [0, 800],
+                         [2400, 120], [3200, 150], [0, 800],
+                         [2000, 350], [1200, 350], [2000, 350], [1200, 350]];
+            for (var i = 0; i < notes.size(); i += 1) {
+                var note = notes[i] as Array<Number>;
+                tones.add(new Attention.ToneProfile(VarioSound.tuned(note[0], pitch), note[1]));
+            }
+            _varioSound.hold(6000);
+            notify(L.t("TESTANDO SOM"));
+            Attention.playTone({:toneProfile => tones});
+        }
+        WatchUi.requestUpdate();
     }
 
     private function notify(message) as Void {
@@ -678,9 +722,9 @@ class FlightSession {
         if (ballast.isOpen() && left != null) {
             if (left == 0) {
                 ballast.toggle(Time.now().value());
-                notify("LASTRO VAZIO");
+                notify(L.t("LASTRO VAZIO"));
             } else if (left <= 30 && _ballastLeft != null && _ballastLeft > 30) {
-                notify("LASTRO 30 s");
+                notify(L.t("LASTRO 30 s"));
             }
         }
         _ballastLeft = left;
@@ -697,12 +741,12 @@ class FlightSession {
         var left = gate.toOpen(Time.now().value());
         if (left != null && _gateLeft != null) {
             if (left <= 0 && _gateLeft > 0) {
-                notify("FAIXA ABERTA");
+                notify(L.t("FAIXA ABERTA"));
                 beep(true);
             } else if (left <= 60 && _gateLeft > 60) {
-                notify("FAIXA EM 1 MIN");
+                notify(L.t("FAIXA EM 1 MIN"));
             } else if (left <= 300 && _gateLeft > 300) {
-                notify("FAIXA EM 5 MIN");
+                notify(L.t("FAIXA EM 5 MIN"));
             }
         }
         _gateLeft = left;
@@ -732,7 +776,7 @@ class FlightSession {
         } else if (demo) {
             _demoArmed = !_demoArmed;
             setCommand(CMD_IDLE);
-            notify(_demoArmed ? "ARMADO (DEMO)" : "DESARMADO (DEMO)");
+            notify(_demoArmed ? L.t("ARMADO (DEMO)") : L.t("DESARMADO (DEMO)"));
             if (_demoArmed) { beep(false); }
         } else {
             _commandId += 1;
@@ -827,9 +871,9 @@ class FlightSession {
         if (change == :started) {
             _airSeconds = 0;
             _circlingSeconds = 0;
-            notify("GRAVANDO VOO");
+            notify(L.t("GRAVANDO VOO"));
         }
-        if (change == :saved) { notify("VOO GRAVADO"); }
+        if (change == :saved) { notify(L.t("VOO GRAVADO")); }
         WatchUi.requestUpdate();
     }
 

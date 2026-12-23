@@ -87,7 +87,9 @@ function varioBeepsFollowTheClimb(logger as Test.Logger) as Boolean {
     var strong = VarioSound.pattern(4.0) as Array;
     return VarioSound.pattern(null) == null && VarioSound.pattern(0.0) == null &&
         VarioSound.pattern(-1.0) == null && VarioSound.pattern(-3.0) != null &&
-        strong[0] > weak[0] && strong[2] < weak[2];
+        strong[0] > weak[0] && strong[2] < weak[2] &&
+        // Weak lift: +0.3 and +1.0 m/s are clearly apart.
+        (VarioSound.pattern(0.3) as Array)[2] - (VarioSound.pattern(1.0) as Array)[2] >= 250;
 }
 
 (:test)
@@ -178,6 +180,8 @@ function logbookSavesAndTotals(logger as Test.Logger) as Boolean {
 
 (:test)
 function armedOnPhoneReachesWatch(logger as Test.Logger) as Boolean {
+    L.lang = 0;
+    L.table = null; // Portuguese notices, whatever the watch speaks.
     var session = new FlightSession();
     session.receive(packet(1, false));
     var before = session.armed() == false && session.notice() == null;
