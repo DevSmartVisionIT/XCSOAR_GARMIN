@@ -23,7 +23,7 @@ Mensagem ilustrativa para teste, com dicionário de chaves de texto:
 - `sid` string não vazia que identifica uma sessão de transmissão; `seq` inteiro não negativo, crescente por sessão.
 - Medidas opcionais: `alt_m` (-500 a 12000), `speed_mps` (0 a 150), `heading_deg` (0 a 360), `vario_mps` (-30 a 30) e `circling` booleano.
 - Medidas opcionais das telas (o relógio já lê; ainda sem comprovação de que o XCSoar as exporta): `agl_m`, `wind_from_deg` (direção de onde o vento vem), `wind_mps`, `bearing_deg` e `distance_m` até o alvo, `wpt` (texto), `delta_s`, `flight_s`, `task_s`, `task_speed_mps`, `glide_ratio` (planeio instantâneo, 0 a 200), `thermal_bearing_deg`, `thermal_avg_mps`, `arrival_m` (altura de chegada no próximo ponto), `home_bearing_deg`, `home_distance_m` e `home_arrival_m` (retorno ao local de decolagem).
-- Estatísticas: `leg_speeds_mps` (lista com a velocidade média de cada perna), `score_points`, `score_distance_m` e `score_speed_mps` (pontuação calculada pelo XCSoar). As faixas de subida e de vento por altura são montadas no relógio a partir de `alt_m`, `vario_mps`, `circling`, `wind_from_deg` e `wind_mps`. As térmicas são detectadas no relógio a cada segundo, com vario e rumo do XCSoar ou do Garmin: subida acima de 0,2 m/s, encerrada após 20 s sem subir; conta se durar 30 s, tiver média acima de 0,3 m/s e girar pelo menos meia volta (que define o lado).
+- Estatísticas: `leg_speeds_mps` e `leg_distances_m` (listas com a velocidade média e a distância voada de cada perna), `score_points`, `score_distance_m` e `score_speed_mps` (pontuação calculada pelo XCSoar). As faixas de subida e de vento por altura são montadas no relógio a partir de `alt_m`, `vario_mps`, `circling`, `wind_from_deg` e `wind_mps`. As térmicas são detectadas no relógio a cada segundo, com vario e rumo do XCSoar ou do Garmin: subida acima de 0,2 m/s, encerrada após 20 s sem subir; conta se durar 30 s, tiver média acima de 0,3 m/s e girar pelo menos uma volta completa (que define o lado, e deixa o reboque de fora).
 - O relógio rejeita sequência repetida ou fora de ordem; em um novo `sid` reinicia sequência.
 - Qualquer pacote ausente por mais de 5 s é considerado vencido: o valor remoto não poderá ser exibido como recente.
 - A abertura automática de GIRANDO em modo XCSoar/Híbrido exige pelo menos 3 mensagens subsequentes com `circling = true` e `vario_mps > +0.5`. Isto é **apenas um ensaio**, não um detector validado para voo. O relógio não gera IGC.
@@ -50,6 +50,18 @@ O lastro restante não vem do celular: é um cronômetro do relógio. O piloto a
 ## Barras de altura (tela Voo)
 
 `task_arrival_m`: altura de chegada no fim da prova calculada pelo XCSoar; negativo é o que ainda falta subir. A barra esquerda mostra esse valor e a direita o `arrival_m` do ponto em tela. Zero no centro, curso de 1000 m.
+
+## Backup IGC
+
+O relógio grava a atividade em FIT com a altitude de pressão no campo `press_alt`. `python garmin/tools/fit2igc.py voo.fit` gera o `.igc` no computador. É um backup, sem assinatura e sem homologação.
+
+## Alarmes
+
+Alarme longo quando a faixa abre; alerta curto quando `armed` passa a `true` e quando `task_index` avança (aparece "<ponto> BATIDO"). O ponto batido depende do XCSoar: o relógio não tem as coordenadas da prova.
+
+## Largada
+
+A faixa é registrada no relógio: START ao receber o aviso ("abre em N min", N ajustável) e dois toques em START ao largar. A hora de largada ainda não é detectada automaticamente. `first_wpt` e `first_bearing_deg` (ponto 01 e proa a partir da largada) substituem o que foi digitado no relógio. O ponto 0 (largada) usa `start_distance_m` e `start_bearing_deg`; sem eles, o ponto marcado no relógio ou o local de decolagem.
 
 ## Pontos da prova
 

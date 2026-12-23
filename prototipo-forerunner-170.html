@@ -146,6 +146,21 @@
   .height-bars .zero { stroke: #fff; stroke-width: .6 }
   .flight .task-margin { position: absolute; left: 6%; top: 29%; z-index: 2; color: #ff7979; font-size: 4cqw; text-align: center }
   .flight .task-margin small { display: block; color: #aab4bf; font-size: 3cqw; text-transform: uppercase }
+  .gate-arrows { display: flex; gap: 8cqw; justify-content: center; text-align: center }
+  .gate-arrows i { display: block; font-size: 11cqw; font-style: normal; line-height: 1.1 }
+  /* Red: strongest thermal of the day. Green: now. Sink is blue. */
+  .vario-gauge .gauge-fill.gauge-best { background: conic-gradient(from 270deg, #f0626a 0deg 101deg, transparent 101deg) }
+  .vario-gauge[data-direction="down"] .gauge-fill:not(.gauge-best) { --fill-color: #3b82f6 }
+  .thermal-pin::before { left: 0; width: 8.5cqw; height: 1.4cqw; background: #d01818; clip-path: none; border-radius: 0 }
+  .vario-gauge .gauge-hand::before { background: #111 }
+  .climb .thermal .vario { position: absolute; font-size: 9cqw; white-space: nowrap }
+  .climb .thermal .vario .unit { display: none }
+  /* As on the watch: exit arrow above the circle, lift centre on its rim. */
+  .climb .thermal { margin-top: 9cqw }
+  .climb .thermal-exit { translate: 0 -18cqw }
+  .climb .thermal-exit .arrow { width: 6cqw; height: 8cqw }
+  .climb .thermal-center { left: 5%; top: 18% }
+  .climb #thermal-label { display: none }
 </style>
 <main>
   <h1>XC no pulso</h1>
@@ -235,14 +250,15 @@
     </section>
     <section id="climb" class="page climb" aria-label="Climb" hidden>
       <div class="vario-gauge" id="vario-gauge" aria-hidden="true">
+        <div class="gauge-fill gauge-best"></div>
         <div class="gauge-fill"></div>
         <div class="thermal-pin" id="thermal-pin" hidden></div>
         <div class="gauge-hand"></div>
       </div>
-      <p class="status" id="climb-source">XCSoar · Média</p>
-      <strong class="vario" id="vario"><span id="vario-value">+2,4</span> <span class="unit vario-unit">m/s</span></strong>
+      <p class="status" id="climb-source">Integrado · 30 s</p>
       <span class="climb-agl" id="climb-agl">648 m</span>
       <div class="thermal" id="thermal">
+        <strong class="vario" id="vario"><span id="vario-value">+2,4</span> <span class="unit vario-unit">m/s</span></strong>
         <span class="thermal-center" id="thermal-center" role="img" aria-label="Centro estimado da térmica à esquerda e à frente"></span>
         <div class="thermal-exit" id="thermal-exit" role="img" aria-label="Saída para o próximo ponto, 28 graus à direita">
           <div class="arrow" aria-hidden="true"></div>
@@ -267,13 +283,25 @@
       <span class="label" id="dump-state">Fechado</span>
       <span class="label" id="dump-hint">START abre · total 4:00</span>
     </section>
+    <section id="gate" class="page setup" aria-label="Largada" hidden>
+      <strong>14:32:05</strong>
+      <span class="label" id="gate-head">Aviso de 20 min</span>
+      <strong class="delta" id="gate-left">20:00</strong>
+      <span class="label" id="gate-start">Largada --:--</span>
+      <div class="gate-arrows">
+        <div><span class="label">0 Largada</span><i style="color: #f2cb84; transform: rotate(-58deg)">⬆</i><span class="label">1,2 km</span></div>
+        <div><span class="label">1 Ponto 01</span><i style="color: #77efa0; transform: rotate(28deg)">⬆</i><span class="label">146°</span></div>
+      </div>
+      <span class="label" id="gate-hint">START: recebi</span>
+    </section>
     <section id="legs" class="page stats" aria-label="Velocidade por perna" hidden>
-      <p class="status">Estatísticas · vel. por perna</p>
-      <table><tr class=""><td>P1</td><td class="bar"><b style="width:89%"></b></td><td>80 km/h</td></tr><tr class=""><td>P2</td><td class="bar"><b style="width:100%"></b></td><td>90 km/h</td></tr><tr class=""><td>P3</td><td class="bar"><b style="width:78%"></b></td><td>70 km/h</td></tr></table>
+      <p class="status">Estatísticas · pernas · km | vel</p>
+      <table><tr class=""><td>P1</td><td>32</td><td class="bar"><b style="width:89%"></b></td><td>80 km/h</td></tr><tr class=""><td>P2</td><td>41</td><td class="bar"><b style="width:100%"></b></td><td>90 km/h</td></tr><tr class=""><td>P3</td><td>28</td><td class="bar"><b style="width:78%"></b></td><td>70 km/h</td></tr></table>
     </section>
     <section id="climbs" class="page stats" aria-label="Subida por altura" hidden>
       <p class="status">Estatísticas · subida m/s</p>
       <table><tr class=""><td>1600 m</td><td class="bar"><b style="width:46%"></b></td><td>+1,2</td></tr><tr class=""><td>1200 m</td><td class="bar"><b style="width:81%"></b></td><td>+2,1</td></tr><tr class="best"><td>800 m</td><td class="bar"><b style="width:100%"></b></td><td>+2,6</td></tr><tr class=""><td>400 m</td><td class="bar"><b style="width:54%"></b></td><td>+1,4</td></tr></table>
+      <span class="label" style="color:#77efa0">Girando 27%</span>
     </section>
     <section id="turns" class="page stats" aria-label="Térmicas por lado" hidden>
       <p class="status">Estatísticas · térmicas</p>
@@ -319,21 +347,26 @@
       </dl>
     </section>
   </div>
+  <p style="margin: 14px 0 6px; text-align: center; color: #b9bec5">Voo · UP/DOWN</p>
   <div class="controls" aria-label="Controles da simulação">
-    <button type="button" data-page="navigation" aria-pressed="true">Casa</button>
-    <button type="button" data-page="task" aria-pressed="false">Prova</button>
+    <button type="button" data-page="flight" aria-pressed="true">Voo</button>
+    <button type="button" data-page="navigation" aria-pressed="false">Casa</button>
     <button type="button" data-page="climb" aria-pressed="false">Climb</button>
-    <button type="button" data-page="flight" aria-pressed="false">Voo</button>
+    <button type="button" data-page="gate" aria-pressed="false">Largada</button>
+    <button type="button" data-page="task" aria-pressed="false">Prova</button>
     <button type="button" data-page="arm" aria-pressed="false">Armar</button>
     <button type="button" data-page="ballast" aria-pressed="false">Lastro</button>
+  </div>
+  <p style="margin: 14px 0 6px; text-align: center; color: #b9bec5">Estatísticas · pelo menu (segure UP)</p>
+  <div class="controls" aria-label="Controles da simulação">
     <button type="button" data-page="legs" aria-pressed="false">Pernas</button>
     <button type="button" data-page="climbs" aria-pressed="false">Subidas</button>
     <button type="button" data-page="turns" aria-pressed="false">Térmicas</button>
     <button type="button" data-page="climbtime" aria-pressed="false">Tempo x subida</button>
     <button type="button" data-page="winds" aria-pressed="false">Ventos</button>
+    <button type="button" data-page="score" aria-pressed="false">Pontuação</button>
     <button type="button" data-page="logbook" aria-pressed="false">Logbook</button>
     <button type="button" data-page="pilot" aria-pressed="false">Piloto</button>
-    <button type="button" data-page="score" aria-pressed="false">Pontuação</button>
     <button type="button" data-page="setup" aria-pressed="false">Configuração</button>
   </div>
   <div class="controls" style="margin-top: 12px">
@@ -347,6 +380,9 @@
   </div>
   <div class="controls" id="point-controls" hidden style="margin-top: 12px">
     <button type="button" id="point-start">START · próximo ponto</button>
+  </div>
+  <div class="controls" id="gate-controls" hidden style="margin-top: 12px">
+    <button type="button" id="gate-press">START</button>
   </div>
   <div class="controls" id="dump-controls" hidden style="margin-top: 12px">
     <button type="button" id="dump-start">START</button>
@@ -443,7 +479,7 @@
     { xcsoar: -1.8, local: -1.6, direction: "down", label: "descida" }
   ];
   const startedAt = performance.now();
-  let activePage = "navigation";
+  let activePage = "flight";
   let connected = true;
   let varioSampleIndex = 0;
   let integratedThermal = false;
@@ -610,6 +646,7 @@
     document.getElementById("arm-controls").hidden = activePage !== "arm";
     document.getElementById("point-controls").hidden = activePage !== "flight";
     document.getElementById("dump-controls").hidden = activePage !== "ballast";
+    document.getElementById("gate-controls").hidden = activePage !== "gate";
     document.getElementById("arm-state").textContent = !connected ? "SEM LINK" : armStep === 1 ? "CONFIRMA?" : armed ? "ARMADO" : "DESARMADO";
     document.getElementById("arm-hint").textContent = armStep === 1 ? "START confirma" : armed ? "START desarma" : "START arma";
     const canNavigate = connected || gpsFix;
@@ -642,7 +679,7 @@
     document.getElementById("task-source").textContent = connected ? "XCSoar · Prova" : "Cronômetros locais";
     document.getElementById("delta").textContent = connected ? "+04:20" : "—";
     document.getElementById("task-speed").textContent = connected ? `${formatNumber(78 * units.travelFactor)} ${units.speed}` : "—";
-    document.getElementById("climb-source").textContent = connected ? "XCSoar · Média" : "Climb · barômetro local";
+    document.getElementById("climb-source").textContent = connected ? "Integrado · 30 s" : "Integrado · barômetro local";
     updateVario();
     document.getElementById("thermal-center").hidden = !connected;
     thermal.classList.toggle("unavailable", !connected);
@@ -813,6 +850,20 @@
       }, 1000);
     }
     showDump();
+  });
+  // Start gate: announcement, countdown and own start.
+  let gateLeft = null;
+  document.getElementById("gate-press").addEventListener("click", () => {
+    const set = (id, text) => { document.getElementById(id).textContent = text; };
+    if (gateLeft === null) {
+      gateLeft = 1200;
+      set("gate-head", "Faixa abre 14:52"); set("gate-left", "20:00"); set("gate-hint", "Faixa aberta? (prévia)");
+    } else if (gateLeft > 0) {
+      gateLeft = 0;
+      set("gate-head", "Aberta 14:52"); set("gate-left", "+0:00"); set("gate-hint", "START: larguei");
+    } else {
+      set("gate-start", "Largou 14:55"); set("gate-hint", "START: relargar");
+    }
   });
   restoreSettings();
   renderGaugeScale();

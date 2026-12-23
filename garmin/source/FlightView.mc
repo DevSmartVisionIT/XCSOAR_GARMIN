@@ -1,6 +1,8 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 // One View with lightweight pages prevents sensor interruptions during navigation.
@@ -10,29 +12,27 @@ class FlightView extends WatchUi.View {
     const VOO = 0;
     const NAVEGACAO = 1;
     const TERMICA = 2;
-    const PROVA = 3;
-    const ARMAR = 4;
-    const LASTRO = 5;
-    const TEMPOS = 6;
-    // UP/DOWN cycle from VOO to PONTUACAO; the last four are statistics.
-    const PERNAS = 7;
-    const SUBIDAS = 8;
-    const GIROS = 9;
-    const TEMPO_SUBIDA = 10;
-    const VENTOS = 11;
-    const PONTUACAO = 12;
-    const COMPROVACOES = 13;
-    const LOGBOOK = 14;  // Opens the native menus, it is not a drawn page.
+    const LARGADA = 3;
+    const PROVA = 4;
+    const ARMAR = 5;
+    const LASTRO = 6;
+    const LAST_FLIGHT = 6;
+    // Statistics are a separate workspace, opened from the menu.
+    const TEMPOS = 7;
+    const PERNAS = 8;
+    const SUBIDAS = 9;
+    const GIROS = 10;
+    const TEMPO_SUBIDA = 11;
+    const VENTOS = 12;
+    const PONTUACAO = 13;
+    const COMPROVACOES = 14;
     const CONFIGURACOES = 15;
     const CONECTIVIDADE = 16;
     const DIAGNOSTICO = 17;
-    const SELETOR = 18;
 
-    const CYCLE = 13;   // Pages reached with UP/DOWN.
-    const CHOICES = 16; // Pages listed by START.
     const ROWS = 5;     // Statistic rows that fit on the round display.
 
-    const SETTING_ROWS = 8;
+    const SETTING_ROWS = 9;
 
     const GREEN = 0x77EFA0;
     const RED = 0xFF7979;
@@ -44,7 +44,6 @@ class FlightView extends WatchUi.View {
     private var _session;
     private var _page = VOO;
     private var _previousPage = VOO;
-    private var _selection = VOO;
     private var _settingsRow = 0;
     private var _autoThermalPage = false;
     private var _suppressedThermal = false;
@@ -56,41 +55,29 @@ class FlightView extends WatchUi.View {
     }
 
     function onShow() as Void { _session.start(); }
-    function onHide() as Void { _session.stop(); }
+    // No onHide: a menu on top must not stop GPS, sound or the flight record.
+    // XcFlightApp.onStop ends the session.
 
-    function onNextPage() as Void {
-        if (_page == SELETOR) {
-            _selection = (_selection + 1) % CHOICES;
-        } else if (_page == CONFIGURACOES) {
-            _settingsRow = (_settingsRow + 1) % SETTING_ROWS;
-        } else if (_page <= PONTUACAO) {
-            _page = (_page + 1) % CYCLE;
+    // UP/DOWN stays inside the workspace on screen.
+    private function turnPage(step) as Void {
+        if (_page == CONFIGURACOES) {
+            _settingsRow = (_settingsRow + SETTING_ROWS + step) % SETTING_ROWS;
+        } else if (_page <= LAST_FLIGHT) {
+            _page = (_page + LAST_FLIGHT + 1 + step) % (LAST_FLIGHT + 1);
             _autoThermalPage = false;
+        } else if (_page <= COMPROVACOES) {
+            var count = COMPROVACOES - TEMPOS + 1;
+            _page = TEMPOS + (_page - TEMPOS + count + step) % count;
         }
         WatchUi.requestUpdate();
     }
 
-    function onPreviousPage() as Void {
-        if (_page == SELETOR) {
-            _selection = (_selection + CHOICES - 1) % CHOICES;
-        } else if (_page == CONFIGURACOES) {
-            _settingsRow = (_settingsRow + SETTING_ROWS - 1) % SETTING_ROWS;
-        } else if (_page <= PONTUACAO) {
-            _page = (_page + CYCLE - 1) % CYCLE;
-            _autoThermalPage = false;
-        }
-        WatchUi.requestUpdate();
-    }
+    function onNextPage() as Void { turnPage(1); }
+
+    function onPreviousPage() as Void { turnPage(-1); }
 
     function onSelect() as Void {
-        if (_page == SELETOR) {
-            _page = _selection;
-            if (_selection == LOGBOOK) {
-                _page = VOO;
-                LogbookMenu.open(_session);
-            }
-            _autoThermalPage = false;
-        } else if (_page == CONFIGURACOES) {
+        if (_page == CONFIGURACOES) {
             if (_settingsRow == 0) {
                 _session.setMode((_session.mode + 1) % 3);
             } else if (_settingsRow == 1) {
@@ -105,11 +92,16 @@ class FlightView extends WatchUi.View {
                 _page = CONECTIVIDADE;
             } else if (_settingsRow == 6) {
                 _page = DIAGNOSTICO;
+            } else if (_settingsRow == 7) {
+                _session.toggleSound();
             } else {
                 _page = _previousPage;
             }
         } else if (_page == ARMAR) {
             _session.armPressed();
+        } else if (_page == LARGADA) {
+            // Records the announcement or the start; in between, opens the menu.
+            if (!_session.gatePressed()) { showMenu(); }
         } else if (_page == LASTRO) {
             _session.ballastPressed(); // Valve opened or closed.
         } else if (_page == VOO && _session.lookAhead()) {
@@ -119,13 +111,12 @@ class FlightView extends WatchUi.View {
         } else if (_page == DIAGNOSTICO) {
             _page = CONECTIVIDADE;
         } else {
-            _previousPage = _page;
-            _selection = _page;
-            _page = SELETOR;
+            showMenu(); // START on a page with nothing else to do.
         }
         WatchUi.requestUpdate();
     }
 
+    // Never leaves the app: BACK is too easy to hit in flight. Exit is in the menu.
     function onBack() as Void {
         if (_page == VOO && _session.lookBack()) { return; }
         if (_page == TERMICA && _autoThermalPage) {
@@ -134,7 +125,7 @@ class FlightView extends WatchUi.View {
             _autoThermalPage = false;
         } else if (_page == CONECTIVIDADE || _page == DIAGNOSTICO) {
             _page = CONFIGURACOES;
-        } else if (_page == CONFIGURACOES || _page == SELETOR) {
+        } else if (_page == CONFIGURACOES) {
             _page = _previousPage;
         } else {
             _page = VOO;
@@ -142,16 +133,41 @@ class FlightView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    function showSettings() as Void {
+    // Long press of UP, or START on a page without its own action.
+    function showMenu() as Void {
+        var menu = new WatchUi.Menu2({:title => "MENU"});
+        if (_page == LARGADA) {
+            menu.addItem(new WatchUi.MenuItem("Ajustar largada", null, :gate, {}));
+        }
         if (_page == LASTRO) {
+            menu.addItem(new WatchUi.MenuItem("Tempo de lastro", null, :ballast, {}));
+        }
+        menu.addItem(new WatchUi.MenuItem("ESTATISTICAS", null, :stats, {}));
+        menu.addItem(new WatchUi.MenuItem("Logbook", null, :logbook, {}));
+        menu.addItem(new WatchUi.MenuItem("Ajustes", null, :settings, {}));
+        menu.addItem(new WatchUi.MenuItem("Sair do app", "Encerra a gravacao", :exit, {}));
+        WatchUi.pushView(menu, new MainMenuDelegate(self), WatchUi.SLIDE_UP);
+    }
+
+    function onMenuChoice(id) as Void {
+        if (id == :exit) {
+            System.exit();
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        if (id == :gate) {
+            GateMenu.open(_session);
+        } else if (id == :ballast) {
             BallastMenu.open(_session.ballast);
-        } else if (_page != CONFIGURACOES) {
-            if (_page <= COMPROVACOES) {
-                _previousPage = _page;
-            }
+        } else if (id == :logbook) {
+            LogbookMenu.open(_session);
+        } else if (id == :stats) {
+            _page = TEMPOS;
+        } else if (id == :settings) {
+            _previousPage = _page > COMPROVACOES ? VOO : _page;
             _page = CONFIGURACOES;
             _settingsRow = 0;
         }
+        _autoThermalPage = false;
         WatchUi.requestUpdate();
     }
 
@@ -187,6 +203,7 @@ class FlightView extends WatchUi.View {
         if (_page == VOO) { drawFlight(dc, w, h); }
         else if (_page == NAVEGACAO) { drawNavigation(dc, w, h); }
         else if (_page == TERMICA) { drawThermal(dc, w, h); }
+        else if (_page == LARGADA) { drawGate(dc, w, h); }
         else if (_page == PROVA) { drawTask(dc, w, h); }
         else if (_page == ARMAR) { drawArm(dc, cx, h); }
         else if (_page == LASTRO) { drawBallast(dc, w, h); }
@@ -201,7 +218,11 @@ class FlightView extends WatchUi.View {
         else if (_page == CONFIGURACOES) { drawSettings(dc, cx, h); }
         else if (_page == CONECTIVIDADE) { drawConnection(dc, cx, h); }
         else if (_page == DIAGNOSTICO) { drawDiagnostic(dc, cx, h); }
-        else { drawSelector(dc, cx, h); }
+        // Red dot: the flight is being recorded.
+        if (_page <= LAST_FLIGHT && _session.recorder.isRecording()) {
+            dc.setColor(0xFF3B30, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(w * 0.35, h * (_page == TERMICA ? 0.165 : 0.085), 5);
+        }
         drawNotice(dc, w, h);
     }
 
@@ -212,6 +233,66 @@ class FlightView extends WatchUi.View {
         dc.setColor(AMBER, AMBER);
         dc.fillRectangle(0, h * 0.42, w, h * 0.16);
         text(dc, w / 2, h * 0.455, notice, Graphics.FONT_TINY, Graphics.COLOR_BLACK);
+    }
+
+    // Time of day, official opening, countdown, own start and course to point 01.
+    private function drawGate(dc, w, h) as Void {
+        var cx = w / 2;
+        var gate = _session.gate;
+        var now = Time.now().value();
+        var clock = System.getClockTime();
+        var left = gate.toOpen(now);
+
+        value(dc, cx, h * 0.035, clock.hour.format("%02d") + ":" + clock.min.format("%02d") +
+            ":" + clock.sec.format("%02d"), Graphics.FONT_SMALL);
+        var head = "AVISO DE " + gate.minutes.format("%d") + " MIN";
+        var big = Ballast.clock(gate.minutes * 60);
+        var color = GREY;
+        var hint = "START: RECEBI";
+        if (left != null && left > 0) {
+            head = "FAIXA ABRE " + Gate.time(gate.openAt);
+            big = Ballast.clock(left);
+            color = left <= 300 ? AMBER : Graphics.COLOR_WHITE;
+            hint = "START: AJUSTAR";
+        } else if (left != null) {
+            head = "ABERTA " + Gate.time(gate.openAt);
+            big = "+" + Ballast.clock(-left);
+            color = GREEN;
+            hint = gate.startedAt == null ? "START: LARGUEI" : "START: RELARGAR";
+            if (gate.confirming(now)) { hint = "CONFIRMA? START"; }
+        }
+        label(dc, cx, h * 0.15, head);
+        text(dc, cx, h * 0.22, big, Graphics.FONT_NUMBER_MEDIUM, color);
+        rule(dc, w, h * 0.45);
+
+        text(dc, cx, h * 0.47,
+            gate.startedAt == null ? "LARGADA --:--" : "LARGOU " + Gate.time(gate.startedAt),
+            Graphics.FONT_SMALL, gate.startedAt == null ? GREY : GREEN);
+        rule(dc, w, h * 0.585);
+
+        // Left: the way to point 0. Right: the course out to point 01.
+        var name = _session.startPoint();
+        startArrow(dc, w * 0.31, h, "0 LARGADA", _session.zeroBearing(),
+            distanceText(_session.zeroDistance()), AMBER);
+        var bearing = _session.startBearing();
+        startArrow(dc, w * 0.69, h, "1 " + (name == null ? "PONTO" : name), bearing,
+            numberText(bearing, "%.0f", "°"), GREEN);
+        text(dc, cx, h * 0.855, hint, Graphics.FONT_XTINY,
+            gate.confirming(now) ? AMBER : 0x83919D);
+    }
+
+    // Arrow relative to the course; standing still it gives the bearing instead.
+    private function startArrow(dc, x, h, title, bearing, below, color) as Void {
+        var size = dc.getWidth() * 0.065;
+        label(dc, x, h * 0.59, title);
+        var turn = relative(bearing);
+        if (turn != null) {
+            arrow(dc, x, h * 0.715, size, turn, color);
+        } else {
+            value(dc, x, h * 0.685,
+                bearing == null ? "--" : bearing.format("%.0f") + "°", Graphics.FONT_SMALL);
+        }
+        value(dc, x, h * 0.765, below, Graphics.FONT_XTINY);
     }
 
     // Water ballast: START when the valve opens and again when it closes.
@@ -396,6 +477,11 @@ class FlightView extends WatchUi.View {
             title = (looking ? "VER " : "IR ") + point[3].format("%d") + "/" + point[4].format("%d");
             titleColor = looking ? AMBER : GREEN;
         }
+        var toOpen = _session.gate.toOpen(Time.now().value());
+        if (toOpen != null && toOpen > 0) {
+            title = "FAIXA " + Ballast.clock(toOpen);
+            titleColor = AMBER;
+        }
         text(dc, cx, h * 0.045, title, Graphics.FONT_XTINY, titleColor);
 
         // North-up: the green arrow is the course, the purple one where the wind blows to.
@@ -574,13 +660,12 @@ class FlightView extends WatchUi.View {
         var radius = w * 0.128;
         var vario = _session.value("vario");
 
-        // Needle and arc: instantaneous vario. Centre number: the thermal average.
-        var average = _session.xcValue("thermal_avg_mps", -30, 30);
-        drawGauge(dc, w, h, vario, average);
+        // Green: the climb right now. Red: strongest thermal of the day.
+        // Centre number: what the last 30 s really gave.
+        drawGauge(dc, w, h, vario, _session.bestThermal());
 
-        var title = average != null ? "MEDIA" : "VARIO";
-        text(dc, cx, h * 0.14, _session.demo ? "DEMO" : title, Graphics.FONT_XTINY, sourceColor());
-        value(dc, cx, h * 0.23, varioText(average != null ? average : vario), Graphics.FONT_SMALL);
+        text(dc, cx, h * 0.14, _session.demo ? "DEMO" : "INTEG. 30 s",
+            Graphics.FONT_XTINY, sourceColor());
         // Height above ground sits in the gap of the ring, between the two 10s.
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w - 6, h / 2, Graphics.FONT_XTINY,
@@ -589,14 +674,15 @@ class FlightView extends WatchUi.View {
 
         dc.setColor(0x58766B, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(cx, cy, radius);
+        value(dc, cx, cy - dc.getFontHeight(Graphics.FONT_MEDIUM) / 2,
+            varioText(_session.integratedClimb()), Graphics.FONT_MEDIUM);
         var exit = relative(_session.xcValue("bearing_deg", 0, 360));
-        if (exit != null) { arrow(dc, cx, cy, radius * 0.7, exit, AMBER); }
+        if (exit != null) { arrow(dc, cx, h * 0.27, radius * 0.55, exit, AMBER); }
         var center = relative(_session.xcValue("thermal_bearing_deg", 0, 360));
         if (center != null) {
             var rad = Math.toRadians(center);
             dc.setColor(0x90EED1, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx + radius * 0.6 * Math.sin(rad), cy - radius * 0.6 * Math.cos(rad),
-                w * 0.022);
+            dc.fillCircle(cx + radius * Math.sin(rad), cy - radius * Math.cos(rad), w * 0.022);
         }
 
         var name = _session.mode == 0 && !_session.demo ? null : _session.waypointName();
@@ -610,12 +696,16 @@ class FlightView extends WatchUi.View {
             arrow(dc, w * 0.34, h * 0.755, w * 0.058, downwind, PURPLE);
             text(dc, w * 0.58, h * 0.71, speedText(wind), Graphics.FONT_SMALL, PURPLE);
         }
+        var toOpen = _session.gate.toOpen(Time.now().value());
+        if (toOpen != null && toOpen > 0) {
+            text(dc, cx, h * 0.825, "FAIXA " + Ballast.clock(toOpen), Graphics.FONT_XTINY, AMBER);
+        }
     }
 
     // Arc from 9 o'clock (zero): clockwise for lift, counter-clockwise for sink.
     // Instrument-style dial: white ring open on the right, black scale on it and
     // the current climb or sink painted from zero.
-    private function drawGauge(dc, w, h, vario, average) as Void {
+    private function drawGauge(dc, w, h, vario, best) as Void {
         var cx = w / 2;
         var cy = h / 2;
         var width = 36;
@@ -628,14 +718,9 @@ class FlightView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawArc(cx, cy, middle, Graphics.ARC_COUNTER_CLOCKWISE, 10, 350);
         var angle = vario == null ? 0 : gaugeAngle(vario / unit);
-        var sweep = angle.toNumber();
-        // Equal start and end angles would draw a full circle.
-        if (sweep != 0) {
-            dc.setColor(sweep > 0 ? 0x33C46C : 0xF0626A, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(cx, cy, middle,
-                sweep > 0 ? Graphics.ARC_CLOCKWISE : Graphics.ARC_COUNTER_CLOCKWISE,
-                180, (180 - sweep + 360) % 360);
-        }
+        if (best != null) { gaugeArc(dc, cx, cy, middle, gaugeAngle(best / unit), 0xF0626A); }
+        // Sink is blue: red already means the best thermal.
+        gaugeArc(dc, cx, cy, middle, angle, angle > 0 ? 0x33C46C : 0x3B82F6);
 
         // Twentieths from -1 to +2; longer marks every 0.5 and at labelled values.
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -667,15 +752,29 @@ class FlightView extends WatchUi.View {
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        if (average != null) {
-            gaugeMarker(dc, cx, cy, outer - width, gaugeAngle(average / unit), 0xFF982E, 8);
+        if (best != null) {
+            var at = Math.toRadians(180 - gaugeAngle(best / unit));
+            dc.setPenWidth(6);
+            dc.setColor(0xD01818, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(cx + (outer - width) * Math.cos(at), cy - (outer - width) * Math.sin(at),
+                cx + outer * Math.cos(at), cy - outer * Math.sin(at));
         }
         if (vario != null) {
-            // Needle across the ring, dark edge so it shows on white, green and red.
             needle(dc, cx, cy, outer, width, angle, Graphics.COLOR_BLACK, 7);
-            needle(dc, cx, cy, outer - 2, width - 5, angle, 0xD01818, 4);
         }
         dc.setPenWidth(1);
+    }
+
+    // Painted part of the ring, from zero (9 o'clock) to the angle.
+    private function gaugeArc(dc, cx, cy, radius, degrees, color) as Void {
+        var sweep = degrees.toNumber();
+        // Equal start and end angles would draw a full circle.
+        if (sweep == 0) { return; }
+        dc.setPenWidth(36);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(cx, cy, radius,
+            sweep > 0 ? Graphics.ARC_CLOCKWISE : Graphics.ARC_COUNTER_CLOCKWISE,
+            180, (180 - sweep + 360) % 360);
     }
 
     private function needle(dc, cx, cy, outer, length, degrees, color, half) as Void {
@@ -801,27 +900,37 @@ class FlightView extends WatchUi.View {
         return n instanceof Number || n instanceof Float || n instanceof Double;
     }
 
-    // Latest task legs, average speed of each.
+    // Latest task legs: distance flown and average speed of each.
     private function drawLegs(dc, w, h) as Void {
-        statsHeader(dc, w / 2, h, "VEL. POR PERNA");
-        var legs = _session.legSpeeds();
-        if (legs.size() == 0) {
+        var imperial = _session.imperial;
+        statsHeader(dc, w / 2, h, imperial ? "PERNAS mi | vel" : "PERNAS km | vel");
+        var speeds = _session.legSpeeds();
+        var meters = _session.legDistances();
+        var count = speeds.size() > meters.size() ? speeds.size() : meters.size();
+        if (count == 0) {
             noData(dc, w / 2, h);
             return;
         }
-        var first = legs.size() > ROWS ? legs.size() - ROWS : 0;
+        var first = count > ROWS ? count - ROWS : 0;
         var top = 1.0;
-        for (var i = first; i < legs.size(); i += 1) {
-            var candidate = (legs as Array)[i];
+        for (var i = first; i < speeds.size(); i += 1) {
+            var candidate = (speeds as Array)[i];
             if (isNumber(candidate) && candidate > top) { top = candidate; }
         }
-        for (var i = first; i < legs.size(); i += 1) {
+        for (var i = first; i < count; i += 1) {
             var y = rowY(h, i - first);
-            var speed = (legs as Array)[i];
+            var speed = i < speeds.size() ? (speeds as Array)[i] : null;
             if (!isNumber(speed)) { speed = null; }
-            label(dc, w * 0.25, y, "P" + (i + 1).format("%d"));
-            if (speed != null) { bar(dc, w, h, y, speed / top, GREEN); }
-            value(dc, w * 0.76, y, speedText(speed), Graphics.FONT_XTINY);
+            var flown = i < meters.size() ? (meters as Array)[i] : null;
+            label(dc, w * 0.17, y, "P" + (i + 1).format("%d"));
+            value(dc, w * 0.34, y, isNumber(flown)
+                ? (flown / (imperial ? 1609.344 : 1000.0)).format("%.0f") : "--",
+                Graphics.FONT_XTINY);
+            if (speed != null) {
+                dc.setColor(GREEN, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(w * 0.45, y + h * 0.025, w * 0.15 * (speed / top), h * 0.035);
+            }
+            value(dc, w * 0.75, y, speedText(speed), Graphics.FONT_XTINY);
         }
     }
 
@@ -829,6 +938,12 @@ class FlightView extends WatchUi.View {
     private function drawClimbBands(dc, w, h) as Void {
         statsHeader(dc, w / 2, h,
             _session.imperial ? "SUBIDA ft/min" : "SUBIDA m/s");
+        // Time circling against time making way; the aim is about 30%.
+        var percent = _session.circlingPercent();
+        text(dc, w / 2, h * 0.85,
+            percent == null ? "GIRANDO --" : "GIRANDO " + percent.format("%d") + "%",
+            Graphics.FONT_XTINY,
+            percent == null ? GREY : (percent <= 30 ? GREEN : RED));
         var rows = _session.climbBands() as Array;
         if (rows.size() == 0) {
             noData(dc, w / 2, h);
@@ -975,10 +1090,11 @@ class FlightView extends WatchUi.View {
             _session.home == null ? "MARCAR CASA" : "CASA: REMARCAR",
             "CONECTIVIDADE",
             "DIAGNOSTICO",
+            _session.sound ? "SOM VARIO: SIM" : "SOM VARIO: NAO",
             "VOLTAR"
         ];
         for (var i = 0; i < rows.size(); i += 1) {
-            text(dc, cx, h * (0.21 + i * 0.086),
+            text(dc, cx, h * (0.19 + i * 0.08),
                 (_settingsRow == i ? "> " : "") + rows[i], Graphics.FONT_XTINY,
                 _settingsRow == i ? 0x7CE7AD : 0xCFD4DC);
         }
@@ -1008,29 +1124,18 @@ class FlightView extends WatchUi.View {
         label(dc, cx, h * 0.73, "REJEITADOS: " + _session.rejectedPackets.format("%d"));
     }
 
-    private function selectedTitle() {
-        if (_selection == VOO) { return "VOO"; }
-        if (_selection == NAVEGACAO) { return "PLANEIO CASA"; }
-        if (_selection == TERMICA) { return "TERMICA"; }
-        if (_selection == PROVA) { return "PROVA"; }
-        if (_selection == ARMAR) { return "ARMAR"; }
-        if (_selection == LASTRO) { return "LASTRO"; }
-        if (_selection == TEMPOS) { return "TEMPOS"; }
-        if (_selection == PERNAS) { return "PERNAS"; }
-        if (_selection == SUBIDAS) { return "SUBIDAS"; }
-        if (_selection == GIROS) { return "TERMICAS"; }
-        if (_selection == TEMPO_SUBIDA) { return "TEMPO x SUBIDA"; }
-        if (_selection == VENTOS) { return "VENTOS"; }
-        if (_selection == PONTUACAO) { return "PONTUACAO"; }
-        if (_selection == COMPROVACOES) { return "COMPROVACOES"; }
-        if (_selection == LOGBOOK) { return "LOGBOOK"; }
-        return "CONFIGURACOES";
+
+}
+
+class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view;
+
+    function initialize(view) {
+        Menu2InputDelegate.initialize();
+        _view = view;
     }
 
-    private function drawSelector(dc, cx, h) as Void {
-        header(dc, cx, h, "TELAS");
-        label(dc, cx, h * 0.28, (_selection + 1).format("%d") + " / " + CHOICES.format("%d"));
-        value(dc, cx, h * 0.42, selectedTitle(), Graphics.FONT_SMALL);
-        text(dc, cx, h * 0.72, "START ABRE", Graphics.FONT_XTINY, 0x83919D);
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        _view.onMenuChoice(item.getId());
     }
 }

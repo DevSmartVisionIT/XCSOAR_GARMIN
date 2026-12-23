@@ -41,6 +41,10 @@ class FlightSession {
 
     var mode = 2; // 0 Garmin, 1 XCSoar, 2 Hibrido
     var autoThermal = true;
+    var sound = true;                    // Vario beeps.
+    private var _varioSound;
+    var recorder;                        // Garmin activity of the flight.
+    private var _circling;
     var imperial = false;
     var demo = false; // Screen review only. Never saved, off at every start.
     var home as Array<Numeric>? = null;  // Take-off point [lat, lon, GPS altitude], kept between starts.
@@ -52,6 +56,8 @@ class FlightSession {
     var sessionId = null;
     var log;                             // Pilot logbook.
     var ballast;                         // Water ballast countdown.
+    var gate;                            // Start gate clock.
+    private var _gateLeft = null;        // Last value, to warn once.
     private var _ballastLeft = null;     // Last value, to warn once.
 
     private var _running = false;
@@ -76,7 +82,11 @@ class FlightSession {
     private var _climb as Dictionary = {}; // band => [vario sum, samples]
     private var _wind as Dictionary = {};  // band => [from deg, m/s], latest
     private var _legs as Array = [];
+    private var _legMeters as Array = [];
     private var _thermals as Array = []; // [right turn?, average climb, seconds]
+    private var _airSeconds = 0;         // This flight, and how much of it
+    private var _circlingSeconds = 0;    // was spent turning in lift.
+    private var _lastVarios as Array = []; // One per second, newest last.
     private var _turnDegrees = 0;        // Climb being flown: signed turn,
     private var _turnClimb = 0.0;        // vario sum and number of samples.
     private var _turnSamples = 0;
@@ -99,8 +109,13 @@ class FlightSession {
 
     function initialize() {
         _timer = new Timer.Timer();
+        _varioSound = new VarioSound(self);
+        recorder = new FlightRecorder();
+        _circling = new Circling();
+        if (Storage.getValue("vario_sound") == false) { sound = false; }
         log = new Logbook("log_");
         ballast = new Ballast("ballast_");
+        gate = new Gate("gate_");
         var saved = Storage.getValue("source_mode_v2");
         if (saved == 0 || saved == 1 || saved == 2) {
             mode = saved;
@@ -137,6 +152,12 @@ class FlightSession {
         WatchUi.requestUpdate();
     }
 
+    function toggleSound() as Void {
+        sound = !sound;
+        Storage.setValue("vario_sound", sound);
+        WatchUi.requestUpdate();
+    }
+
     function toggleDemo() as Void {
         demo = !demo;
         WatchUi.requestUpdate();
@@ -149,6 +170,7 @@ class FlightSession {
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:onPosition));
         Communications.registerForPhoneAppMessages(method(:onPhoneMessage));
         _timer.start(method(:onTick), 1000, true);
+        _varioSound.start();
         onTick();
     }
 
@@ -157,7 +179,9 @@ class FlightSession {
         _running = false;
         closeClimb();
         log.close();
+        recorder.sync(false);
         _timer.stop();
+        _varioSound.stop();
         Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
         Communications.registerForPhoneAppMessages(null);
         _gps = null;
@@ -220,24 +244,49 @@ class FlightSession {
 
     function homeDistance() {
         var remote = xcHome("home_distance_m", 0, 2000000);
-        if (remote != null) { return remote; }
-        var here = currentPoint();
-        if (home == null || here == null) { return null; }
-        var lat1 = Math.toRadians(here[0]);
-        var lat2 = Math.toRadians(home[0]);
-        var a = Math.pow(Math.sin((lat2 - lat1) / 2), 2) + Math.cos(lat1) * Math.cos(lat2) *
-            Math.pow(Math.sin(Math.toRadians(home[1] - here[1]) / 2), 2);
-        return 12742000 * Math.asin(Math.sqrt(a));
+        return remote != null ? remote : distanceTo(home);
     }
 
     function homeBearing() {
         var remote = xcHome("home_bearing_deg", 0, 360);
-        if (remote != null) { return remote; }
+        return remote != null ? remote : bearingTo(home);
+    }
+
+    // Point 0, the start: from XCSoar, else the marked place, else take-off.
+    function zeroDistance() {
+        var remote = xcHome("start_distance_m", 0, 2000000);
+        return remote != null ? remote : distanceTo(gate.zero != null ? gate.zero : home);
+    }
+
+    function zeroBearing() {
+        var remote = xcHome("start_bearing_deg", 0, 360);
+        return remote != null ? remote : bearingTo(gate.zero != null ? gate.zero : home);
+    }
+
+    // Stores where the watch is now as the start point. False without GPS.
+    function markZero() {
         var here = currentPoint();
-        if (home == null || here == null) { return null; }
+        if (here == null) { return false; }
+        gate.setZero([here[0], here[1]]);
+        return true;
+    }
+
+    private function distanceTo(target as Array?) {
+        var here = currentPoint();
+        if (target == null || here == null) { return null; }
         var lat1 = Math.toRadians(here[0]);
-        var lat2 = Math.toRadians(home[0]);
-        var dLon = Math.toRadians(home[1] - here[1]);
+        var lat2 = Math.toRadians(target[0]);
+        var a = Math.pow(Math.sin((lat2 - lat1) / 2), 2) + Math.cos(lat1) * Math.cos(lat2) *
+            Math.pow(Math.sin(Math.toRadians(target[1] - here[1]) / 2), 2);
+        return 12742000 * Math.asin(Math.sqrt(a));
+    }
+
+    private function bearingTo(target as Array?) {
+        var here = currentPoint();
+        if (target == null || here == null) { return null; }
+        var lat1 = Math.toRadians(here[0]);
+        var lat2 = Math.toRadians(target[0]);
+        var dLon = Math.toRadians(target[1] - here[1]);
         var degrees = Math.toDegrees(Math.atan2(Math.sin(dLon) * Math.cos(lat2),
             Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon)));
         return degrees < 0 ? degrees + 360 : degrees;
@@ -287,7 +336,9 @@ class FlightSession {
             _climb = {};
             _wind = {};
             _legs = [];
+            _legMeters = [];
             _lastEventId = -1;
+            _taskIndex = -1;
             _armedSeen = null;
             lastSequence = -1;
             _thermalHits = 0;
@@ -303,6 +354,8 @@ class FlightSession {
         syncArmed(data);
         var index = data["task_index"];
         if (index instanceof Number && index != _taskIndex) {
+            // The task moved on: the point being flown was reached.
+            if (_taskIndex >= 0 && index > _taskIndex) { pointReached(data, _taskIndex); }
             _taskIndex = index;
             _preview = 0; // XCSoar advanced: back to the point being flown.
         }
@@ -323,6 +376,8 @@ class FlightSession {
     private function collectStats(data as Dictionary) as Void {
         var legs = data["leg_speeds_mps"];
         if (legs instanceof Array) { _legs = legs; }
+        var meters = data["leg_distances_m"];
+        if (meters instanceof Array) { _legMeters = meters; }
 
         var points = validRemoteNumber("score_points", 0, 100000);
         if (points != null) { log.setPoints(points.toNumber()); }
@@ -343,7 +398,7 @@ class FlightSession {
 
     // A thermal is climb kept up until it stops: it ends after 20 s without
     // lift and counts if it lasted 30 s, averaged over 0.3 m/s and turned at
-    // least half a circle, which also gives its side. Fed once a second, with
+    // least one full circle, which gives its side and leaves the aerotow out. Fed once a second, with
     // XCSoar or Garmin values.
     function feedClimb(vario, heading, now) as Void {
         var lifting = vario != null && vario > 0.2;
@@ -379,11 +434,40 @@ class FlightSession {
         }
     }
 
+    // Integrated climb: what the air actually gave over the last 30 s.
+    function feedIntegrator(vario) as Void {
+        if (vario == null) { _lastVarios = []; return; }
+        _lastVarios.add(vario);
+        if (_lastVarios.size() > 30) { _lastVarios = _lastVarios.slice(1, null); }
+    }
+
+    function integratedClimb() {
+        if (demo) { return 1.8; }
+        var count = _lastVarios.size();
+        if (count == 0) { return null; }
+        var sum = 0.0;
+        for (var i = 0; i < count; i += 1) { sum += _lastVarios[i] as Numeric; }
+        return sum / count;
+    }
+
+    // Share of the flight spent circling; null in the first minute.
+    function circlingPercent() {
+        if (demo) { return 27; }
+        if (_airSeconds < 60) { return null; }
+        return (100.0 * _circlingSeconds / _airSeconds + 0.5).toNumber();
+    }
+
+    // Strongest thermal of the day: best average among the finished ones.
+    function bestThermal() {
+        var list = thermalsByClimb();
+        return list.size() == 0 ? null : (list[0] as Array)[1];
+    }
+
     function closeClimb() as Void {
         if (_climbStart == null) { return; }
         var length = _climbLast - _climbStart;
         _climbStart = null;
-        if (length < 30000 || _average < 0.3 || _turnDegrees.abs() < 180) { return; }
+        if (length < 30000 || _average < 0.3 || _turnDegrees.abs() < 360) { return; }
         _thermals.add([_turnDegrees > 0, _average, length / 1000]);
         log.addThermal(_turnDegrees > 0, _average);
     }
@@ -436,6 +520,11 @@ class FlightSession {
         return demo ? [22.2, 25.0, 19.4] : _legs;
     }
 
+    // Distance flown in each leg, same order as the speeds.
+    function legDistances() as Array {
+        return demo ? [32000, 41000, 27500] : _legMeters;
+    }
+
     // --- Notifications and arming -----------------------------------------
 
     // XCSoar owns the arm state: the watch follows every change, whether it was
@@ -452,7 +541,10 @@ class FlightSession {
             // Changed on the phone meanwhile: a second press would undo it.
             setCommand(CMD_IDLE);
         }
-        if (changed) { notify(state ? "ARMADO" : "DESARMADO"); }
+        if (changed) {
+            notify(state ? "ARMADO" : "DESARMADO");
+            if (state) { beep(false); }
+        }
     }
 
     private function readEvent(data as Dictionary) as Void {
@@ -463,6 +555,30 @@ class FlightSession {
         }
         _lastEventId = id;
         notify(message.length() > 18 ? message.substring(0, 18) : message);
+    }
+
+    private function pointReached(data as Dictionary, index) as Void {
+        var points = data["task_points"];
+        var name = "PONTO";
+        if (points instanceof Array && index < points.size() && points[index] instanceof Array) {
+            var first = (points[index] as Array)[0];
+            if (first instanceof String) {
+                name = first.length() > 8 ? first.substring(0, 8) as String : first;
+            }
+        }
+        notify(name + " BATIDO");
+        beep(false);
+    }
+
+    // Long alarm (gate open) or short alert (armed, point reached). Sounds even
+    // with the vario muted, and holds the vario beeps so they do not cut it off.
+    private function beep(alarm) as Void {
+        if (!(Attention has :playTone) || !(Attention has :ToneProfile)) { return; }
+        var tones = alarm
+            ? [new Attention.ToneProfile(2000, 350), new Attention.ToneProfile(1200, 350)]
+            : [new Attention.ToneProfile(2400, 120), new Attention.ToneProfile(3200, 150)];
+        _varioSound.hold(alarm ? 3000 : 600);
+        Attention.playTone({:toneProfile => tones, :repeatCount => alarm ? 3 : 0});
     }
 
     private function notify(message) as Void {
@@ -570,6 +686,43 @@ class FlightSession {
         _ballastLeft = left;
     }
 
+    function gatePressed() {
+        var done = gate.press(Time.now().value());
+        WatchUi.requestUpdate();
+        return done;
+    }
+
+    // Warns 5 min and 1 min before the gate opens, and when it does.
+    private function watchGate() as Void {
+        var left = gate.toOpen(Time.now().value());
+        if (left != null && _gateLeft != null) {
+            if (left <= 0 && _gateLeft > 0) {
+                notify("FAIXA ABERTA");
+                beep(true);
+            } else if (left <= 60 && _gateLeft > 60) {
+                notify("FAIXA EM 1 MIN");
+            } else if (left <= 300 && _gateLeft > 300) {
+                notify("FAIXA EM 5 MIN");
+            }
+        }
+        _gateLeft = left;
+    }
+
+    // Point 01 from XCSoar when the link sends it, else as typed from the briefing.
+    function startPoint() {
+        var data = mode == 0 && !demo ? null : packet();
+        var name = data == null ? null : (data as Dictionary)["first_wpt"];
+        if (name instanceof String) {
+            return name.length() > 8 ? name.substring(0, 8) : name;
+        }
+        return "".equals(gate.point) ? null : gate.point;
+    }
+
+    function startBearing() {
+        var remote = mode == 0 && !demo ? null : validRemoteNumber("first_bearing_deg", 0, 360);
+        return remote != null ? remote : gate.bearing;
+    }
+
     // First press asks for confirmation, the second one sends.
     function armPressed() as Void {
         if (!demo && !hasRemote()) {
@@ -580,6 +733,7 @@ class FlightSession {
             _demoArmed = !_demoArmed;
             setCommand(CMD_IDLE);
             notify(_demoArmed ? "ARMADO (DEMO)" : "DESARMADO (DEMO)");
+            if (_demoArmed) { beep(false); }
         } else {
             _commandId += 1;
             _wantArmed = armed() != true;
@@ -617,6 +771,7 @@ class FlightSession {
         }
         if (_notice != null && now - _noticeAt > 6000) { _notice = null; }
         watchBallast();
+        watchGate();
         if (_gps != null && (now < _lastGpsAt || now - _lastGpsAt > FIX_TIMEOUT_MS)) {
             _gps = null;
         }
@@ -631,6 +786,13 @@ class FlightSession {
         }
 
         var activity = Activity.getActivityInfo();
+        if (activity != null && activity has :rawAmbientPressure) {
+            recorder.feed(activity.rawAmbientPressure);
+        }
+        if (!demo && log.isFlying()) {
+            _airSeconds += 1;
+            if (_circling.active) { _circlingSeconds += 1; }
+        }
         _garminAltitude = null;
         _ambientPressure = null;
         if (activity != null) {
@@ -656,7 +818,18 @@ class FlightSession {
         }
         _priorAltitude = _garminAltitude;
         _priorAltitudeAt = now;
-        if (!demo) { feedClimb(value("vario"), value("heading"), now); }
+        if (!demo) {
+            feedClimb(value("vario"), value("heading"), now);
+            feedIntegrator(value("vario"));
+            _circling.feed(localValue("heading"), localValue("speed"));
+        }
+        var change = recorder.sync(log.isFlying());
+        if (change == :started) {
+            _airSeconds = 0;
+            _circlingSeconds = 0;
+            notify("GRAVANDO VOO");
+        }
+        if (change == :saved) { notify("VOO GRAVADO"); }
         WatchUi.requestUpdate();
     }
 
@@ -671,7 +844,10 @@ class FlightSession {
         return (System.getTimer() - _lastPacketAt) / 1000;
     }
     function hasRemote() { return _remote != null; }
-    function thermalActive() { return _thermalActive && mode != 0 && hasRemote(); }
+    // The watch's own GPS, or XCSoar's circling flag when the link is up.
+    function thermalActive() {
+        return _circling.active || (_thermalActive && mode != 0 && hasRemote());
+    }
     function elapsedMinutes() {
         if (_startAt == 0) { return 0; }
         var elapsed = System.getTimer() - _startAt;
@@ -689,6 +865,8 @@ class FlightSession {
             "task_speed_mps" => 21.7, "glide_ratio" => 38, "wpt_type" => "area",
             "arrival_m" => 420, "home_bearing_deg" => 250, "home_distance_m" => 18200,
             "home_arrival_m" => 310, "task_index" => 1, "task_arrival_m" => -350,
+            "first_wpt" => "Ponto 01", "first_bearing_deg" => 146,
+            "start_distance_m" => 1200, "start_bearing_deg" => 60,
             "task_points" => [["Largada", 0, 0], ["Ponto 02", 3400, 420],
                 ["Ponto 03", 28400, 150], ["Chegada", 51000, -90]],
             "mc_mps" => 1.5, "stf_mps" => 33.3,

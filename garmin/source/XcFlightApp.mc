@@ -50,7 +50,7 @@ class FlightInput extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() as Boolean {
-        _view.showSettings();
+        _view.showMenu();
         return true;
     }
 }
