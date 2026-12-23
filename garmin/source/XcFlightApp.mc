@@ -12,6 +12,7 @@ class XcFlightApp extends Application.AppBase {
     }
 
     function getInitialView() as [WatchUi.Views] or [WatchUi.Views, WatchUi.InputDelegates] {
+        L.load();
         var view = new FlightView(_session);
         return [view, new FlightInput(view)];
     }
@@ -50,7 +51,7 @@ class FlightInput extends WatchUi.BehaviorDelegate {
     }
 
     function onMenu() as Boolean {
-        _view.showSettings();
+        _view.showMenu();
         return true;
     }
 }

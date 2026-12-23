@@ -1,6 +1,8 @@
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.System;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 // One View with lightweight pages prevents sensor interruptions during navigation.
@@ -10,29 +12,27 @@ class FlightView extends WatchUi.View {
     const VOO = 0;
     const NAVEGACAO = 1;
     const TERMICA = 2;
-    const PROVA = 3;
-    const ARMAR = 4;
-    const LASTRO = 5;
-    const TEMPOS = 6;
-    // UP/DOWN cycle from VOO to PONTUACAO; the last four are statistics.
-    const PERNAS = 7;
-    const SUBIDAS = 8;
-    const GIROS = 9;
-    const TEMPO_SUBIDA = 10;
-    const VENTOS = 11;
-    const PONTUACAO = 12;
-    const COMPROVACOES = 13;
-    const LOGBOOK = 14;  // Opens the native menus, it is not a drawn page.
+    const LARGADA = 3;
+    const PROVA = 4;
+    const ARMAR = 5;
+    const LASTRO = 6;
+    const LAST_FLIGHT = 6;
+    // Statistics are a separate workspace, opened from the menu.
+    const TEMPOS = 7;
+    const PERNAS = 8;
+    const SUBIDAS = 9;
+    const GIROS = 10;
+    const TEMPO_SUBIDA = 11;
+    const VENTOS = 12;
+    const PONTUACAO = 13;
+    const COMPROVACOES = 14;
     const CONFIGURACOES = 15;
     const CONECTIVIDADE = 16;
     const DIAGNOSTICO = 17;
-    const SELETOR = 18;
 
-    const CYCLE = 13;   // Pages reached with UP/DOWN.
-    const CHOICES = 16; // Pages listed by START.
     const ROWS = 5;     // Statistic rows that fit on the round display.
 
-    const SETTING_ROWS = 8;
+    const SETTING_ROWS = 9;
 
     const GREEN = 0x77EFA0;
     const RED = 0xFF7979;
@@ -44,7 +44,6 @@ class FlightView extends WatchUi.View {
     private var _session;
     private var _page = VOO;
     private var _previousPage = VOO;
-    private var _selection = VOO;
     private var _settingsRow = 0;
     private var _autoThermalPage = false;
     private var _suppressedThermal = false;
@@ -56,41 +55,33 @@ class FlightView extends WatchUi.View {
     }
 
     function onShow() as Void { _session.start(); }
-    function onHide() as Void { _session.stop(); }
+    // No onHide: a menu on top must not stop GPS, sound or the flight record.
+    // XcFlightApp.onStop ends the session.
 
-    function onNextPage() as Void {
-        if (_page == SELETOR) {
-            _selection = (_selection + 1) % CHOICES;
-        } else if (_page == CONFIGURACOES) {
-            _settingsRow = (_settingsRow + 1) % SETTING_ROWS;
-        } else if (_page <= PONTUACAO) {
-            _page = (_page + 1) % CYCLE;
-            _autoThermalPage = false;
-        }
-        WatchUi.requestUpdate();
-    }
-
-    function onPreviousPage() as Void {
-        if (_page == SELETOR) {
-            _selection = (_selection + CHOICES - 1) % CHOICES;
-        } else if (_page == CONFIGURACOES) {
-            _settingsRow = (_settingsRow + SETTING_ROWS - 1) % SETTING_ROWS;
-        } else if (_page <= PONTUACAO) {
-            _page = (_page + CYCLE - 1) % CYCLE;
-            _autoThermalPage = false;
-        }
-        WatchUi.requestUpdate();
-    }
-
-    function onSelect() as Void {
-        if (_page == SELETOR) {
-            _page = _selection;
-            if (_selection == LOGBOOK) {
-                _page = VOO;
-                LogbookMenu.open(_session);
+    // UP/DOWN stays inside the workspace on screen.
+    private function turnPage(step) as Void {
+        if (_page == CONFIGURACOES) {
+            _settingsRow = (_settingsRow + SETTING_ROWS + step) % SETTING_ROWS;
+        } else if (_page <= LAST_FLIGHT) {
+            _page = (_page + LAST_FLIGHT + 1 + step) % (LAST_FLIGHT + 1);
+            // Local, instruction and navigation flights have no start gate.
+            if (_page == LARGADA && !_session.hasGate()) {
+                _page = (_page + LAST_FLIGHT + 1 + step) % (LAST_FLIGHT + 1);
             }
             _autoThermalPage = false;
-        } else if (_page == CONFIGURACOES) {
+        } else if (_page <= COMPROVACOES) {
+            var count = COMPROVACOES - TEMPOS + 1;
+            _page = TEMPOS + (_page - TEMPOS + count + step) % count;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function onNextPage() as Void { turnPage(1); }
+
+    function onPreviousPage() as Void { turnPage(-1); }
+
+    function onSelect() as Void {
+        if (_page == CONFIGURACOES) {
             if (_settingsRow == 0) {
                 _session.setMode((_session.mode + 1) % 3);
             } else if (_settingsRow == 1) {
@@ -105,11 +96,16 @@ class FlightView extends WatchUi.View {
                 _page = CONECTIVIDADE;
             } else if (_settingsRow == 6) {
                 _page = DIAGNOSTICO;
+            } else if (_settingsRow == 7) {
+                _session.toggleSound();
             } else {
                 _page = _previousPage;
             }
         } else if (_page == ARMAR) {
             _session.armPressed();
+        } else if (_page == LARGADA) {
+            // Records the announcement or the start; in between, opens the menu.
+            if (!_session.gatePressed()) { showMenu(); }
         } else if (_page == LASTRO) {
             _session.ballastPressed(); // Valve opened or closed.
         } else if (_page == VOO && _session.lookAhead()) {
@@ -119,13 +115,12 @@ class FlightView extends WatchUi.View {
         } else if (_page == DIAGNOSTICO) {
             _page = CONECTIVIDADE;
         } else {
-            _previousPage = _page;
-            _selection = _page;
-            _page = SELETOR;
+            showMenu(); // START on a page with nothing else to do.
         }
         WatchUi.requestUpdate();
     }
 
+    // Never leaves the app: BACK is too easy to hit in flight. Exit is in the menu.
     function onBack() as Void {
         if (_page == VOO && _session.lookBack()) { return; }
         if (_page == TERMICA && _autoThermalPage) {
@@ -134,7 +129,7 @@ class FlightView extends WatchUi.View {
             _autoThermalPage = false;
         } else if (_page == CONECTIVIDADE || _page == DIAGNOSTICO) {
             _page = CONFIGURACOES;
-        } else if (_page == CONFIGURACOES || _page == SELETOR) {
+        } else if (_page == CONFIGURACOES) {
             _page = _previousPage;
         } else {
             _page = VOO;
@@ -142,16 +137,50 @@ class FlightView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    function showSettings() as Void {
+    // Long press of UP, or START on a page without its own action.
+    function showMenu() as Void {
+        var menu = new WatchUi.Menu2({:title => L.t("MENU")});
+        if (_page == LARGADA) {
+            menu.addItem(new WatchUi.MenuItem(L.t("Ajustar largada"), null, :gate, {}));
+        }
         if (_page == LASTRO) {
+            menu.addItem(new WatchUi.MenuItem(L.t("Tempo de lastro"), null, :ballast, {}));
+        }
+        menu.addItem(new WatchUi.MenuItem(L.t("ESTATISTICAS"), null, :stats, {}));
+        menu.addItem(new WatchUi.MenuItem("Logbook", null, :logbook, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Ajustes"), null, :settings, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Testar som"), null, :sound, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Tom do som"), _session.pitchName(), :pitch, {}));
+        menu.addItem(new WatchUi.MenuItem("Idioma / Language", L.name(), :lang, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Sair do app"), L.t("Encerra a gravacao"), :exit, {}));
+        WatchUi.pushView(menu, new MainMenuDelegate(self), WatchUi.SLIDE_UP);
+    }
+
+    function onMenuChoice(id) as Void {
+        if (id == :exit) {
+            System.exit();
+        }
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        if (id == :lang) {
+            _session.nextLanguage();
+        } else if (id == :sound) {
+            _session.testSound();
+        } else if (id == :pitch) {
+            _session.nextPitch(); // Plays the new pitch straight away.
+        } else if (id == :gate) {
+            GateMenu.open(_session);
+        } else if (id == :ballast) {
             BallastMenu.open(_session.ballast);
-        } else if (_page != CONFIGURACOES) {
-            if (_page <= COMPROVACOES) {
-                _previousPage = _page;
-            }
+        } else if (id == :logbook) {
+            LogbookMenu.open(_session);
+        } else if (id == :stats) {
+            _page = TEMPOS;
+        } else if (id == :settings) {
+            _previousPage = _page > COMPROVACOES ? VOO : _page;
             _page = CONFIGURACOES;
             _settingsRow = 0;
         }
+        _autoThermalPage = false;
         WatchUi.requestUpdate();
     }
 
@@ -187,6 +216,7 @@ class FlightView extends WatchUi.View {
         if (_page == VOO) { drawFlight(dc, w, h); }
         else if (_page == NAVEGACAO) { drawNavigation(dc, w, h); }
         else if (_page == TERMICA) { drawThermal(dc, w, h); }
+        else if (_page == LARGADA) { drawGate(dc, w, h); }
         else if (_page == PROVA) { drawTask(dc, w, h); }
         else if (_page == ARMAR) { drawArm(dc, cx, h); }
         else if (_page == LASTRO) { drawBallast(dc, w, h); }
@@ -201,7 +231,11 @@ class FlightView extends WatchUi.View {
         else if (_page == CONFIGURACOES) { drawSettings(dc, cx, h); }
         else if (_page == CONECTIVIDADE) { drawConnection(dc, cx, h); }
         else if (_page == DIAGNOSTICO) { drawDiagnostic(dc, cx, h); }
-        else { drawSelector(dc, cx, h); }
+        // Red dot: the flight is being recorded.
+        if (_page <= LAST_FLIGHT && _session.recorder.isRecording()) {
+            dc.setColor(0xFF3B30, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(w * 0.35, h * (_page == TERMICA ? 0.165 : 0.085), 5);
+        }
         drawNotice(dc, w, h);
     }
 
@@ -214,6 +248,66 @@ class FlightView extends WatchUi.View {
         text(dc, w / 2, h * 0.455, notice, Graphics.FONT_TINY, Graphics.COLOR_BLACK);
     }
 
+    // Time of day, official opening, countdown, own start and course to point 01.
+    private function drawGate(dc, w, h) as Void {
+        var cx = w / 2;
+        var gate = _session.gate;
+        var now = Time.now().value();
+        var clock = System.getClockTime();
+        var left = gate.toOpen(now);
+
+        value(dc, cx, h * 0.035, clock.hour.format("%02d") + ":" + clock.min.format("%02d") +
+            ":" + clock.sec.format("%02d"), Graphics.FONT_SMALL);
+        var head = L.t("AVISO DE ") + gate.minutes.format("%d") + " MIN";
+        var big = Ballast.clock(gate.minutes * 60);
+        var color = GREY;
+        var hint = L.t("START: RECEBI");
+        if (left != null && left > 0) {
+            head = L.t("FAIXA ABRE ") + Gate.time(gate.openAt);
+            big = Ballast.clock(left);
+            color = left <= 300 ? AMBER : Graphics.COLOR_WHITE;
+            hint = L.t("START: AJUSTAR");
+        } else if (left != null) {
+            head = L.t("ABERTA ") + Gate.time(gate.openAt);
+            big = "+" + Ballast.clock(-left);
+            color = GREEN;
+            hint = gate.startedAt == null ? L.t("START: LARGUEI") : L.t("START: RELARGAR");
+            if (gate.confirming(now)) { hint = L.t("CONFIRMA? START"); }
+        }
+        label(dc, cx, h * 0.15, head);
+        text(dc, cx, h * 0.22, big, Graphics.FONT_NUMBER_MEDIUM, color);
+        rule(dc, w, h * 0.45);
+
+        text(dc, cx, h * 0.47,
+            gate.startedAt == null ? L.t("LARGADA --:--") : L.t("LARGOU ") + Gate.time(gate.startedAt),
+            Graphics.FONT_SMALL, gate.startedAt == null ? GREY : GREEN);
+        rule(dc, w, h * 0.585);
+
+        // Left: the way to point 0. Right: the course out to point 01.
+        var name = _session.startPoint();
+        startArrow(dc, w * 0.31, h, L.t("0 LARGADA"), _session.zeroBearing(),
+            distanceText(_session.zeroDistance()), AMBER);
+        var bearing = _session.startBearing();
+        startArrow(dc, w * 0.69, h, "1 " + (name == null ? L.t("PONTO") : name), bearing,
+            numberText(bearing, "%.0f", "°"), GREEN);
+        text(dc, cx, h * 0.855, hint, Graphics.FONT_XTINY,
+            gate.confirming(now) ? AMBER : 0x83919D);
+    }
+
+    // Arrow relative to the course; standing still it gives the bearing instead.
+    private function startArrow(dc, x, h, title, bearing, below, color) as Void {
+        var size = dc.getWidth() * 0.065;
+        label(dc, x, h * 0.59, title);
+        var turn = relative(bearing);
+        if (turn != null) {
+            arrow(dc, x, h * 0.715, size, turn, color);
+        } else {
+            value(dc, x, h * 0.685,
+                bearing == null ? "--" : bearing.format("%.0f") + "°", Graphics.FONT_SMALL);
+        }
+        value(dc, x, h * 0.765, below, Graphics.FONT_XTINY);
+    }
+
     // Water ballast: START when the valve opens and again when it closes.
     private function drawBallast(dc, w, h) as Void {
         var cx = w / 2;
@@ -221,56 +315,56 @@ class FlightView extends WatchUi.View {
         var left = _session.ballastLeft();
         var open = ballast.isOpen();
 
-        header(dc, cx, h, "LASTRO");
-        label(dc, cx, h * 0.23, "RESTA");
+        header(dc, cx, h, L.t("LASTRO"));
+        label(dc, cx, h * 0.23, L.t("RESTA"));
         text(dc, cx, h * 0.31, Ballast.clock(left), Graphics.FONT_NUMBER_MEDIUM,
             open ? AMBER : Graphics.COLOR_WHITE);
         if (left == null) {
-            label(dc, cx, h * 0.55, "SEGURE UP");
-            label(dc, cx, h * 0.64, "PARA AJUSTAR");
+            label(dc, cx, h * 0.55, L.t("SEGURE UP"));
+            label(dc, cx, h * 0.64, L.t("PARA AJUSTAR"));
             return;
         }
         dc.setColor(LINE, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(w * 0.22, h * 0.54, w * 0.56, h * 0.045);
         dc.setColor(PURPLE, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(w * 0.22, h * 0.54, w * 0.56 * left / ballast.total, h * 0.045);
-        text(dc, cx, h * 0.62, open ? "ABERTO" : (left == 0 ? "VAZIO" : "FECHADO"),
+        text(dc, cx, h * 0.62, open ? L.t("ABERTO") : (left == 0 ? L.t("VAZIO") : L.t("FECHADO")),
             Graphics.FONT_SMALL, open ? AMBER : GREY);
-        text(dc, cx, h * 0.73, open ? "START FECHA" : "START ABRE",
+        text(dc, cx, h * 0.73, open ? L.t("START FECHA") : L.t("START ABRE"),
             Graphics.FONT_XTINY, 0x83919D);
-        label(dc, cx, h * 0.81, "TOTAL " + Ballast.clock(ballast.total));
+        label(dc, cx, h * 0.81, L.t("TOTAL ") + Ballast.clock(ballast.total));
     }
 
     // Arms the XCSoar task advance. XCSoar stays responsible for the task.
     private function drawArm(dc, cx, h) as Void {
         var type = _session.waypointType();
-        var kind = "PONTO ATUAL";
-        if (type != null && type.equals("area")) { kind = "AREA"; }
-        else if (type != null && type.equals("turnpoint")) { kind = "PONTO DE VIRADA"; }
-        else if (type != null && type.equals("start")) { kind = "LARGADA"; }
+        var kind = L.t("PONTO ATUAL");
+        if (type != null && type.equals("area")) { kind = L.t("AREA"); }
+        else if (type != null && type.equals("turnpoint")) { kind = L.t("PONTO DE VIRADA"); }
+        else if (type != null && type.equals("start")) { kind = L.t("LARGADA"); }
         var name = _session.waypointName();
         var armed = _session.armed();
 
-        text(dc, cx, h * 0.07, sourceText("ARMAR"), Graphics.FONT_XTINY, sourceColor());
+        text(dc, cx, h * 0.07, sourceText(L.t("ARMAR")), Graphics.FONT_XTINY, sourceColor());
         label(dc, cx, h * 0.19, kind);
         value(dc, cx, h * 0.28, name == null ? "--" : name, Graphics.FONT_SMALL);
 
-        var state = armed == null ? "ESTADO --" : (armed ? "ARMADO" : "DESARMADO");
+        var state = armed == null ? L.t("ESTADO --") : (armed ? L.t("ARMADO") : L.t("DESARMADO"));
         var color = armed == true ? GREEN : Graphics.COLOR_WHITE;
-        var hint = armed == true ? "START DESARMA" : "START ARMA";
+        var hint = armed == true ? L.t("START DESARMA") : L.t("START ARMA");
         if (_session.command == _session.CMD_CONFIRM) {
-            state = "CONFIRMA?";
+            state = L.t("CONFIRMA?");
             color = AMBER;
-            hint = "START CONFIRMA";
+            hint = L.t("START CONFIRMA");
         } else if (_session.command == _session.CMD_SENDING) {
-            state = "ENVIANDO";
+            state = L.t("ENVIANDO");
             color = AMBER;
         } else if (_session.command == _session.CMD_SENT) {
-            label(dc, cx, h * 0.60, "COMANDO ENVIADO");
+            label(dc, cx, h * 0.60, L.t("COMANDO ENVIADO"));
         } else if (_session.command == _session.CMD_UNCONFIRMED) {
-            label(dc, cx, h * 0.60, "SEM CONFIRMACAO");
+            label(dc, cx, h * 0.60, L.t("SEM CONFIRMACAO"));
         } else if (_session.command == _session.CMD_FAILED) {
-            state = _session.hasRemote() ? "FALHOU" : "SEM LINK";
+            state = _session.hasRemote() ? L.t("FALHOU") : L.t("SEM LINK");
             color = RED;
         }
         text(dc, cx, h * 0.45, state, Graphics.FONT_MEDIUM, color);
@@ -360,11 +454,11 @@ class FlightView extends WatchUi.View {
     private function modeText() {
         if (_session.mode == 0) { return "GARMIN"; }
         if (_session.mode == 1) { return "XCSOAR"; }
-        return "HIBRIDO";
+        return L.t("HIBRIDO");
     }
 
     private function sourceText(normal) {
-        return _session.demo ? "DEMO SIMULADO" : normal;
+        return _session.demo ? L.t("DEMO SIMULADO") : normal;
     }
 
     private function sourceColor() {
@@ -390,11 +484,16 @@ class FlightView extends WatchUi.View {
         // Green "IR" is the point being flown; amber "VER" is only a look ahead.
         var point = _session.shownPoint() as Array?;
         var looking = point != null && point[5];
-        var title = _session.demo ? "DEMO" : (_session.hasGps() ? modeText() : "SEM GPS");
+        var title = _session.demo ? "DEMO" : (_session.hasGps() ? modeText() : L.t("SEM GPS"));
         var titleColor = sourceColor();
         if (point != null && (_session.demo || _session.hasGps())) {
-            title = (looking ? "VER " : "IR ") + point[3].format("%d") + "/" + point[4].format("%d");
+            title = (looking ? L.t("VER ") : L.t("IR ")) + point[3].format("%d") + "/" + point[4].format("%d");
             titleColor = looking ? AMBER : GREEN;
+        }
+        var toOpen = _session.gate.toOpen(Time.now().value());
+        if (toOpen != null && toOpen > 0) {
+            title = L.t("FAIXA ") + Ballast.clock(toOpen);
+            titleColor = AMBER;
         }
         text(dc, cx, h * 0.045, title, Graphics.FONT_XTINY, titleColor);
 
@@ -409,7 +508,7 @@ class FlightView extends WatchUi.View {
         }
         rule(dc, w, h * 0.26);
 
-        label(dc, w * 0.54, h * 0.27, "ALTURA");
+        label(dc, w * 0.54, h * 0.27, L.t("ALTURA"));
         value(dc, w * 0.54, h * 0.34, heightText(_session.xcValue("agl_m", -100, 12000)),
             Graphics.FONT_MEDIUM);
         rule(dc, w, h * 0.46);
@@ -424,10 +523,10 @@ class FlightView extends WatchUi.View {
             arrival = point[2];
             text(dc, w * 0.32, h * 0.47, target, Graphics.FONT_XTINY, looking ? AMBER : GREEN);
         } else {
-            label(dc, w * 0.32, h * 0.47, target == null ? "PONTO" : target);
+            label(dc, w * 0.32, h * 0.47, target == null ? L.t("PONTO") : target);
         }
         value(dc, w * 0.32, h * 0.54, distanceText(distance), Graphics.FONT_SMALL);
-        text(dc, w * 0.69, h * 0.47, "CHEG. PT", Graphics.FONT_XTINY,
+        text(dc, w * 0.69, h * 0.47, L.t("CHEG. PT"), Graphics.FONT_XTINY,
             looking ? AMBER : GREY);
         text(dc, w * 0.68, h * 0.54, arrivalText(arrival), Graphics.FONT_SMALL,
             arrivalColor(arrival));
@@ -438,15 +537,15 @@ class FlightView extends WatchUi.View {
         heightBar(dc, w, h, true, taskArrival);
         heightBar(dc, w, h, false, arrival);
         if (taskArrival != null) {
-            label(dc, w * 0.16, h * 0.29, "PROVA");
+            label(dc, w * 0.16, h * 0.29, L.t("PROVA"));
             var shown = _session.imperial ? taskArrival * 3.28084 : taskArrival;
             text(dc, w * 0.16, h * 0.36, shown.format("%+.0f"), Graphics.FONT_XTINY,
                 arrivalColor(taskArrival));
         }
 
-        label(dc, w * 0.34, h * 0.66, "VEL. SOLO");
+        label(dc, w * 0.34, h * 0.66, L.t("VEL. SOLO"));
         value(dc, w * 0.34, h * 0.74, speedText(_session.value("speed")), Graphics.FONT_SMALL);
-        label(dc, w * 0.70, h * 0.66, "PLAN A");
+        label(dc, w * 0.70, h * 0.66, L.t("PLAN A"));
         value(dc, w * 0.70, h * 0.74, numberText(_session.value("glide"), "%.0f", ""),
             Graphics.FONT_SMALL);
     }
@@ -502,7 +601,7 @@ class FlightView extends WatchUi.View {
         var distance = _session.homeDistance();
         var arrival = _session.homeArrival();
 
-        text(dc, cx, h * 0.07, sourceText("CASA"), Graphics.FONT_XTINY, sourceColor());
+        text(dc, cx, h * 0.07, sourceText(L.t("CASA")), Graphics.FONT_XTINY, sourceColor());
         if (turn != null) {
             arrow(dc, w * 0.27, h * 0.195, w * 0.05, turn, GREEN);
         } else if (bearing != null) {
@@ -510,23 +609,25 @@ class FlightView extends WatchUi.View {
             value(dc, w * 0.27, h * 0.155, bearing.format("%.0f") + "°", Graphics.FONT_XTINY);
         }
         value(dc, w * 0.58, h * 0.14,
-            distance == null && _session.home == null ? "SEM CASA" : distanceText(distance),
+            distance == null && _session.home == null ? L.t("SEM CASA") : distanceText(distance),
             Graphics.FONT_SMALL);
 
         label(dc, w * 0.29, h * 0.25, "MC");
         value(dc, w * 0.29, h * 0.32, mcText(_session.xcValue("mc_mps", 0, 10)),
             Graphics.FONT_XTINY);
-        label(dc, w * 0.70, h * 0.25, "V. IDEAL");
+        label(dc, w * 0.70, h * 0.25, L.t("V. IDEAL"));
         value(dc, w * 0.70, h * 0.32, speedText(_session.xcValue("stf_mps", 0, 150)),
             Graphics.FONT_XTINY);
 
         drawGlideBand(dc, w, h, arrival);
 
-        label(dc, w * 0.31, h * 0.68, "ALTURA");
+        label(dc, w * 0.31, h * 0.68, L.t("ALTURA"));
         value(dc, w * 0.31, h * 0.75, heightText(_session.xcValue("agl_m", -500, 12000)),
             Graphics.FONT_SMALL);
-        label(dc, w * 0.69, h * 0.68, "CHEG. CASA");
-        text(dc, w * 0.69, h * 0.75, arrivalText(arrival), Graphics.FONT_SMALL,
+        label(dc, w * 0.69, h * 0.68, L.t("CHEG. CASA"));
+        // "~": worked out from a glide ratio, not XCSoar's own glide computer.
+        var mark = arrival != null && _session.homeEstimated() ? "~" : "";
+        text(dc, w * 0.69, h * 0.75, mark + arrivalText(arrival), Graphics.FONT_SMALL,
             arrivalColor(arrival));
     }
 
@@ -552,7 +653,7 @@ class FlightView extends WatchUi.View {
             // Without XCSoar only the plain geometry is known.
             var needed = _session.homeGlideNeeded();
             label(dc, cx, line - h * 0.035,
-                needed == null ? "--" : "PLAN N " + needed.format("%.0f"));
+                needed == null ? "--" : L.t("PLAN N ") + needed.format("%.0f"));
             return;
         }
         var ratio = arrival / 300.0;
@@ -574,13 +675,12 @@ class FlightView extends WatchUi.View {
         var radius = w * 0.128;
         var vario = _session.value("vario");
 
-        // Needle and arc: instantaneous vario. Centre number: the thermal average.
-        var average = _session.xcValue("thermal_avg_mps", -30, 30);
-        drawGauge(dc, w, h, vario, average);
+        // Green: the climb right now. Red: strongest thermal of the day.
+        // Centre number: what the last 30 s really gave.
+        drawGauge(dc, w, h, vario, _session.bestThermal());
 
-        var title = average != null ? "MEDIA" : "VARIO";
-        text(dc, cx, h * 0.14, _session.demo ? "DEMO" : title, Graphics.FONT_XTINY, sourceColor());
-        value(dc, cx, h * 0.23, varioText(average != null ? average : vario), Graphics.FONT_SMALL);
+        text(dc, cx, h * 0.14, _session.demo ? "DEMO" : L.t("INTEG. 30 s"),
+            Graphics.FONT_XTINY, sourceColor());
         // Height above ground sits in the gap of the ring, between the two 10s.
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(w - 6, h / 2, Graphics.FONT_XTINY,
@@ -589,19 +689,20 @@ class FlightView extends WatchUi.View {
 
         dc.setColor(0x58766B, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(cx, cy, radius);
+        value(dc, cx, cy - dc.getFontHeight(Graphics.FONT_MEDIUM) / 2,
+            varioText(_session.integratedClimb()), Graphics.FONT_MEDIUM);
         var exit = relative(_session.xcValue("bearing_deg", 0, 360));
-        if (exit != null) { arrow(dc, cx, cy, radius * 0.7, exit, AMBER); }
+        if (exit != null) { arrow(dc, cx, h * 0.27, radius * 0.55, exit, AMBER); }
         var center = relative(_session.xcValue("thermal_bearing_deg", 0, 360));
         if (center != null) {
             var rad = Math.toRadians(center);
             dc.setColor(0x90EED1, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(cx + radius * 0.6 * Math.sin(rad), cy - radius * 0.6 * Math.cos(rad),
-                w * 0.022);
+            dc.fillCircle(cx + radius * Math.sin(rad), cy - radius * Math.cos(rad), w * 0.022);
         }
 
         var name = _session.mode == 0 && !_session.demo ? null : _session.waypointName();
         if (name != null) {
-            text(dc, cx, h * 0.635, "SAIDA " + name, Graphics.FONT_XTINY, AMBER);
+            text(dc, cx, h * 0.635, L.t("SAIDA ") + name, Graphics.FONT_XTINY, AMBER);
         }
         var from = _session.xcValue("wind_from_deg", 0, 360);
         var wind = _session.xcValue("wind_mps", 0, 100);
@@ -610,12 +711,16 @@ class FlightView extends WatchUi.View {
             arrow(dc, w * 0.34, h * 0.755, w * 0.058, downwind, PURPLE);
             text(dc, w * 0.58, h * 0.71, speedText(wind), Graphics.FONT_SMALL, PURPLE);
         }
+        var toOpen = _session.gate.toOpen(Time.now().value());
+        if (toOpen != null && toOpen > 0) {
+            text(dc, cx, h * 0.825, L.t("FAIXA ") + Ballast.clock(toOpen), Graphics.FONT_XTINY, AMBER);
+        }
     }
 
     // Arc from 9 o'clock (zero): clockwise for lift, counter-clockwise for sink.
     // Instrument-style dial: white ring open on the right, black scale on it and
     // the current climb or sink painted from zero.
-    private function drawGauge(dc, w, h, vario, average) as Void {
+    private function drawGauge(dc, w, h, vario, best) as Void {
         var cx = w / 2;
         var cy = h / 2;
         var width = 36;
@@ -628,14 +733,9 @@ class FlightView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawArc(cx, cy, middle, Graphics.ARC_COUNTER_CLOCKWISE, 10, 350);
         var angle = vario == null ? 0 : gaugeAngle(vario / unit);
-        var sweep = angle.toNumber();
-        // Equal start and end angles would draw a full circle.
-        if (sweep != 0) {
-            dc.setColor(sweep > 0 ? 0x33C46C : 0xF0626A, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(cx, cy, middle,
-                sweep > 0 ? Graphics.ARC_CLOCKWISE : Graphics.ARC_COUNTER_CLOCKWISE,
-                180, (180 - sweep + 360) % 360);
-        }
+        if (best != null) { gaugeArc(dc, cx, cy, middle, gaugeAngle(best / unit), 0xF0626A); }
+        // Sink is blue: red already means the best thermal.
+        gaugeArc(dc, cx, cy, middle, angle, angle > 0 ? 0x33C46C : 0x3B82F6);
 
         // Twentieths from -1 to +2; longer marks every 0.5 and at labelled values.
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -667,15 +767,29 @@ class FlightView extends WatchUi.View {
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        if (average != null) {
-            gaugeMarker(dc, cx, cy, outer - width, gaugeAngle(average / unit), 0xFF982E, 8);
+        if (best != null) {
+            var at = Math.toRadians(180 - gaugeAngle(best / unit));
+            dc.setPenWidth(6);
+            dc.setColor(0xD01818, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(cx + (outer - width) * Math.cos(at), cy - (outer - width) * Math.sin(at),
+                cx + outer * Math.cos(at), cy - outer * Math.sin(at));
         }
         if (vario != null) {
-            // Needle across the ring, dark edge so it shows on white, green and red.
             needle(dc, cx, cy, outer, width, angle, Graphics.COLOR_BLACK, 7);
-            needle(dc, cx, cy, outer - 2, width - 5, angle, 0xD01818, 4);
         }
         dc.setPenWidth(1);
+    }
+
+    // Painted part of the ring, from zero (9 o'clock) to the angle.
+    private function gaugeArc(dc, cx, cy, radius, degrees, color) as Void {
+        var sweep = degrees.toNumber();
+        // Equal start and end angles would draw a full circle.
+        if (sweep == 0) { return; }
+        dc.setPenWidth(36);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.drawArc(cx, cy, radius,
+            sweep > 0 ? Graphics.ARC_CLOCKWISE : Graphics.ARC_COUNTER_CLOCKWISE,
+            180, (180 - sweep + 360) % 360);
     }
 
     private function needle(dc, cx, cy, outer, length, degrees, color, half) as Void {
@@ -733,15 +847,15 @@ class FlightView extends WatchUi.View {
             deltaText = sign + (s / 60).format("%02d") + ":" + (s % 60).format("%02d");
         }
 
-        text(dc, cx, h * 0.07, sourceText("PROVA"), Graphics.FONT_XTINY, sourceColor());
+        text(dc, cx, h * 0.07, sourceText(L.t("PROVA")), Graphics.FONT_XTINY, sourceColor());
         text(dc, cx, h * 0.15, deltaText, Graphics.FONT_LARGE, AMBER);
-        label(dc, cx, h * 0.31, "DELTA AAT");
+        label(dc, cx, h * 0.31, L.t("DELTA AAT"));
         rule(dc, w, h * 0.41);
-        metric(dc, w * 0.30, h * 0.43, clockText(_session.xcValue("flight_s", 0, 360000)), "VOO");
-        metric(dc, w * 0.70, h * 0.43, clockText(_session.xcValue("task_s", 0, 360000)), "PROVA");
-        metric(dc, w * 0.30, h * 0.64, Ballast.clock(_session.ballastLeft()), "LASTRO");
+        metric(dc, w * 0.30, h * 0.43, clockText(_session.xcValue("flight_s", 0, 360000)), L.t("VOO"));
+        metric(dc, w * 0.70, h * 0.43, clockText(_session.xcValue("task_s", 0, 360000)), L.t("PROVA"));
+        metric(dc, w * 0.30, h * 0.64, Ballast.clock(_session.ballastLeft()), L.t("LASTRO"));
         metric(dc, w * 0.70, h * 0.64,
-            speedText(_session.xcValue("task_speed_mps", 0, 150)), "MEDIA");
+            speedText(_session.xcValue("task_speed_mps", 0, 150)), L.t("MEDIA"));
     }
 
     private function metric(dc, x, y, str, name) as Void {
@@ -751,16 +865,16 @@ class FlightView extends WatchUi.View {
 
     private function navFooter(dc, cx, h) as Void {
         // Two short lines: the circular display clips wide text near the bottom edge.
-        text(dc, cx, h * 0.74, "UP/DOWN TELAS", Graphics.FONT_XTINY, 0x83919D);
-        text(dc, cx, h * 0.82, "START MENU", Graphics.FONT_XTINY, 0x83919D);
+        text(dc, cx, h * 0.74, L.t("UP/DOWN TELAS"), Graphics.FONT_XTINY, 0x83919D);
+        text(dc, cx, h * 0.82, L.t("START MENU"), Graphics.FONT_XTINY, 0x83919D);
     }
 
     private function drawTimes(dc, cx, h) as Void {
-        header(dc, cx, h, "TEMPOS");
-        label(dc, cx, h * 0.24, "VOO");
+        header(dc, cx, h, L.t("TEMPOS"));
+        label(dc, cx, h * 0.24, L.t("VOO"));
         value(dc, cx, h * 0.31, clockText(_session.xcValue("flight_s", 0, 360000)),
             Graphics.FONT_MEDIUM);
-        label(dc, cx, h * 0.46, "PROVA");
+        label(dc, cx, h * 0.46, L.t("PROVA"));
         value(dc, cx, h * 0.53, clockText(_session.xcValue("task_s", 0, 360000)),
             Graphics.FONT_MEDIUM);
         label(dc, cx, h * 0.70, "APP " +
@@ -770,13 +884,13 @@ class FlightView extends WatchUi.View {
     // --- Flight statistics ------------------------------------------------
 
     private function statsHeader(dc, cx, h, subtitle) as Void {
-        text(dc, cx, h * 0.07, sourceText("ESTATISTICAS"), Graphics.FONT_XTINY, sourceColor());
+        text(dc, cx, h * 0.07, sourceText(L.t("ESTATISTICAS")), Graphics.FONT_XTINY, sourceColor());
         text(dc, cx, h * 0.155, subtitle, Graphics.FONT_XTINY, 0x78CEFF);
     }
 
     private function noData(dc, cx, h) as Void {
         value(dc, cx, h * 0.40, "--", Graphics.FONT_MEDIUM);
-        label(dc, cx, h * 0.58, "SEM DADOS XCSOAR");
+        label(dc, cx, h * 0.58, L.t("SEM DADOS XCSOAR"));
     }
 
     private function rowY(h, row) {
@@ -801,34 +915,50 @@ class FlightView extends WatchUi.View {
         return n instanceof Number || n instanceof Float || n instanceof Double;
     }
 
-    // Latest task legs, average speed of each.
+    // Latest task legs: distance flown and average speed of each.
     private function drawLegs(dc, w, h) as Void {
-        statsHeader(dc, w / 2, h, "VEL. POR PERNA");
-        var legs = _session.legSpeeds();
-        if (legs.size() == 0) {
+        var imperial = _session.imperial;
+        statsHeader(dc, w / 2, h, imperial ? L.t("PERNAS mi | vel") : L.t("PERNAS km | vel"));
+        var speeds = _session.legSpeeds();
+        var meters = _session.legDistances();
+        var count = speeds.size() > meters.size() ? speeds.size() : meters.size();
+        if (count == 0) {
             noData(dc, w / 2, h);
             return;
         }
-        var first = legs.size() > ROWS ? legs.size() - ROWS : 0;
+        var first = count > ROWS ? count - ROWS : 0;
         var top = 1.0;
-        for (var i = first; i < legs.size(); i += 1) {
-            var candidate = (legs as Array)[i];
+        for (var i = first; i < speeds.size(); i += 1) {
+            var candidate = (speeds as Array)[i];
             if (isNumber(candidate) && candidate > top) { top = candidate; }
         }
-        for (var i = first; i < legs.size(); i += 1) {
+        for (var i = first; i < count; i += 1) {
             var y = rowY(h, i - first);
-            var speed = (legs as Array)[i];
+            var speed = i < speeds.size() ? (speeds as Array)[i] : null;
             if (!isNumber(speed)) { speed = null; }
-            label(dc, w * 0.25, y, "P" + (i + 1).format("%d"));
-            if (speed != null) { bar(dc, w, h, y, speed / top, GREEN); }
-            value(dc, w * 0.76, y, speedText(speed), Graphics.FONT_XTINY);
+            var flown = i < meters.size() ? (meters as Array)[i] : null;
+            label(dc, w * 0.17, y, "P" + (i + 1).format("%d"));
+            value(dc, w * 0.34, y, isNumber(flown)
+                ? (flown / (imperial ? 1609.344 : 1000.0)).format("%.0f") : "--",
+                Graphics.FONT_XTINY);
+            if (speed != null) {
+                dc.setColor(GREEN, Graphics.COLOR_TRANSPARENT);
+                dc.fillRectangle(w * 0.45, y + h * 0.025, w * 0.15 * (speed / top), h * 0.035);
+            }
+            value(dc, w * 0.75, y, speedText(speed), Graphics.FONT_XTINY);
         }
     }
 
     // Average climb while circling, by altitude band; the best band is green.
     private function drawClimbBands(dc, w, h) as Void {
         statsHeader(dc, w / 2, h,
-            _session.imperial ? "SUBIDA ft/min" : "SUBIDA m/s");
+            _session.imperial ? L.t("SUBIDA ft/min") : L.t("SUBIDA m/s"));
+        // Time circling against time making way; the aim is about 30%.
+        var percent = _session.circlingPercent();
+        text(dc, w / 2, h * 0.85,
+            percent == null ? L.t("GIRANDO --") : L.t("GIRANDO ") + percent.format("%d") + "%",
+            Graphics.FONT_XTINY,
+            percent == null ? GREY : (percent <= 30 ? GREEN : RED));
         var rows = _session.climbBands() as Array;
         if (rows.size() == 0) {
             noData(dc, w / 2, h);
@@ -855,7 +985,7 @@ class FlightView extends WatchUi.View {
 
     // Thermals per turning side, then the strongest ones.
     private function drawTurns(dc, w, h) as Void {
-        statsHeader(dc, w / 2, h, "TERMICAS");
+        statsHeader(dc, w / 2, h, L.t("TERMICAS"));
         var thermals = _session.thermalsByClimb() as Array;
         if (thermals.size() == 0) {
             noData(dc, w / 2, h);
@@ -870,7 +1000,7 @@ class FlightView extends WatchUi.View {
         }
         for (var side = 0; side < 2; side += 1) {
             var x = w * (side == 0 ? 0.32 : 0.68);
-            label(dc, x, h * 0.25, (side == 0 ? "ESQ " : "DIR ") + count[side].format("%d"));
+            label(dc, x, h * 0.25, (side == 0 ? L.t("ESQ ") : L.t("DIR ")) + count[side].format("%d"));
             var average = count[side] == 0 ? null : sum[side] / count[side];
             value(dc, x, h * 0.33, averageText(average), Graphics.FONT_SMALL);
         }
@@ -880,7 +1010,7 @@ class FlightView extends WatchUi.View {
             var thermal = thermals[i] as Array;
             var y = h * (0.48 + i * 0.11);
             var color = i == 0 ? GREEN : Graphics.COLOR_WHITE;
-            label(dc, w * 0.25, y, thermal[0] ? "DIR" : "ESQ");
+            label(dc, w * 0.25, y, thermal[0] ? L.t("DIR") : L.t("ESQ"));
             bar(dc, w, h, y, top > 0 ? thermal[1] / top : 0, i == 0 ? GREEN : GREY);
             text(dc, w * 0.74, y, averageText(thermal[1]), Graphics.FONT_XTINY, color);
         }
@@ -894,7 +1024,7 @@ class FlightView extends WatchUi.View {
     // Minutes spent in thermals, grouped by each thermal's average climb.
     private function drawClimbTime(dc, w, h) as Void {
         statsHeader(dc, w / 2, h,
-            _session.imperial ? "TEMPO x ft/min" : "TEMPO x m/s");
+            _session.imperial ? L.t("TEMPO x ft/min") : L.t("TEMPO x m/s"));
         var thermals = _session.thermalsByClimb() as Array;
         if (thermals.size() == 0) {
             noData(dc, w / 2, h);
@@ -925,7 +1055,7 @@ class FlightView extends WatchUi.View {
 
     // Wind by altitude band, north-up arrows showing where it blows to.
     private function drawWindBands(dc, w, h) as Void {
-        statsHeader(dc, w / 2, h, "VENTO x ALTURA");
+        statsHeader(dc, w / 2, h, L.t("VENTO x ALTURA"));
         var rows = _session.windBands() as Array;
         if (rows.size() == 0) {
             noData(dc, w / 2, h);
@@ -948,89 +1078,79 @@ class FlightView extends WatchUi.View {
 
     // Contest result exactly as scored by XCSoar; the watch does not score.
     private function drawScore(dc, cx, h) as Void {
-        statsHeader(dc, cx, h, "PONTUACAO");
+        statsHeader(dc, cx, h, L.t("PONTUACAO"));
         var points = _session.xcValue("score_points", 0, 100000);
         value(dc, cx, h * 0.28, numberText(points, "%.0f", " pts"), Graphics.FONT_LARGE);
         label(dc, cx, h * 0.48,
             distanceText(_session.xcValue("score_distance_m", 0, 3000000)));
         label(dc, cx, h * 0.59,
             speedText(_session.xcValue("score_speed_mps", 0, 150)));
-        label(dc, cx, h * 0.72, "CONFORME XCSOAR");
+        label(dc, cx, h * 0.72, L.t("CONFORME XCSOAR"));
     }
 
     private function drawProof(dc, cx, h) as Void {
-        header(dc, cx, h, "COMPROVACOES");
-        label(dc, cx, h * 0.29, "IGC: DESCONHECIDO");
-        value(dc, cx, h * 0.43, "SEM EVENTOS", Graphics.FONT_MEDIUM);
-        label(dc, cx, h * 0.62, "REGISTRO NO XCSOAR");
+        header(dc, cx, h, L.t("COMPROVACOES"));
+        label(dc, cx, h * 0.29, L.t("IGC: DESCONHECIDO"));
+        value(dc, cx, h * 0.43, L.t("SEM EVENTOS"), Graphics.FONT_MEDIUM);
+        label(dc, cx, h * 0.62, L.t("REGISTRO NO XCSOAR"));
     }
 
     private function drawSettings(dc, cx, h) as Void {
-        header(dc, cx, h, "AJUSTES");
+        header(dc, cx, h, L.t("AJUSTES"));
         var rows = [
-            "MODO: " + modeText(),
-            _session.autoThermal ? "AUTO GIRO: SIM" : "AUTO GIRO: NAO",
-            _session.imperial ? "UNID.: IMPERIAL" : "UNID.: METRICO",
-            _session.demo ? "DEMO: SIM" : "DEMO: NAO",
-            _session.home == null ? "MARCAR CASA" : "CASA: REMARCAR",
-            "CONECTIVIDADE",
-            "DIAGNOSTICO",
-            "VOLTAR"
+            L.t("MODO: ") + modeText(),
+            _session.autoThermal ? L.t("AUTO GIRO: SIM") : L.t("AUTO GIRO: NAO"),
+            _session.imperial ? L.t("UNID.: IMPERIAL") : L.t("UNID.: METRICO"),
+            _session.demo ? L.t("DEMO: SIM") : L.t("DEMO: NAO"),
+            _session.home == null ? L.t("MARCAR CASA") : L.t("CASA: REMARCAR"),
+            L.t("CONECTIVIDADE"),
+            L.t("DIAGNOSTICO"),
+            _session.sound ? L.t("SOM VARIO: SIM") : L.t("SOM VARIO: NAO"),
+            L.t("VOLTAR")
         ];
         for (var i = 0; i < rows.size(); i += 1) {
-            text(dc, cx, h * (0.21 + i * 0.086),
+            text(dc, cx, h * (0.19 + i * 0.08),
                 (_settingsRow == i ? "> " : "") + rows[i], Graphics.FONT_XTINY,
                 _settingsRow == i ? 0x7CE7AD : 0xCFD4DC);
         }
     }
 
     private function drawConnection(dc, cx, h) as Void {
-        header(dc, cx, h, "CONECTIVIDADE");
+        header(dc, cx, h, L.t("CONECTIVIDADE"));
         label(dc, cx, h * 0.24, "ANDROID / XCSOAR");
         value(dc, cx, h * 0.34,
-            _session.hasRemote() ? "RX RECENTE" : "SEM LINK", Graphics.FONT_MEDIUM);
-        label(dc, cx, h * 0.50, "PACOTES RX: " + _session.packetCount.format("%d"));
+            _session.hasRemote() ? L.t("RX RECENTE") : L.t("SEM LINK"), Graphics.FONT_MEDIUM);
+        label(dc, cx, h * 0.50, L.t("PACOTES RX: ") + _session.packetCount.format("%d"));
         var age = _session.packetAgeSeconds();
         label(dc, cx, h * 0.60,
-            "IDADE: " + (age == null ? "--" : age.format("%d") + " s"));
-        text(dc, cx, h * 0.72, "AGUARDANDO ANDROID", Graphics.FONT_XTINY, 0x83919D);
+            L.t("IDADE: ") + (age == null ? "--" : age.format("%d") + " s"));
+        text(dc, cx, h * 0.72, L.t("AGUARDANDO ANDROID"), Graphics.FONT_XTINY, 0x83919D);
     }
 
     private function drawDiagnostic(dc, cx, h) as Void {
-        header(dc, cx, h, "DIAGNOSTICO");
-        label(dc, cx, h * 0.23, "GPS EVENTOS: " + _session.gpsEvents.format("%d"));
-        label(dc, cx, h * 0.33, "GPS QUALIDADE: " + _session.gpsQuality.format("%d"));
-        label(dc, cx, h * 0.43, "GPS ALT: " + numberText(_session.gpsAltitude(), "%.0f", " m"));
-        label(dc, cx, h * 0.53, "ALT GARMIN: " + numberText(_session.garminAltitude(), "%.0f", " m"));
+        header(dc, cx, h, L.t("DIAGNOSTICO"));
+        label(dc, cx, h * 0.23, L.t("GPS EVENTOS: ") + _session.gpsEvents.format("%d"));
+        label(dc, cx, h * 0.33, L.t("GPS QUALIDADE: ") + _session.gpsQuality.format("%d"));
+        label(dc, cx, h * 0.43, L.t("GPS ALT: ") + numberText(_session.gpsAltitude(), "%.0f", " m"));
+        label(dc, cx, h * 0.53, L.t("ALT GARMIN: ") + numberText(_session.garminAltitude(), "%.0f", " m"));
         var pressure = _session.ambientPressure();
-        label(dc, cx, h * 0.63, "PRESSAO: " +
+        label(dc, cx, h * 0.63, L.t("PRESSAO: ") +
             numberText(pressure != null ? pressure / 100.0 : null, "%.0f", " hPa"));
-        label(dc, cx, h * 0.73, "REJEITADOS: " + _session.rejectedPackets.format("%d"));
+        label(dc, cx, h * 0.73, L.t("REJEITADOS: ") + _session.rejectedPackets.format("%d"));
     }
 
-    private function selectedTitle() {
-        if (_selection == VOO) { return "VOO"; }
-        if (_selection == NAVEGACAO) { return "PLANEIO CASA"; }
-        if (_selection == TERMICA) { return "TERMICA"; }
-        if (_selection == PROVA) { return "PROVA"; }
-        if (_selection == ARMAR) { return "ARMAR"; }
-        if (_selection == LASTRO) { return "LASTRO"; }
-        if (_selection == TEMPOS) { return "TEMPOS"; }
-        if (_selection == PERNAS) { return "PERNAS"; }
-        if (_selection == SUBIDAS) { return "SUBIDAS"; }
-        if (_selection == GIROS) { return "TERMICAS"; }
-        if (_selection == TEMPO_SUBIDA) { return "TEMPO x SUBIDA"; }
-        if (_selection == VENTOS) { return "VENTOS"; }
-        if (_selection == PONTUACAO) { return "PONTUACAO"; }
-        if (_selection == COMPROVACOES) { return "COMPROVACOES"; }
-        if (_selection == LOGBOOK) { return "LOGBOOK"; }
-        return "CONFIGURACOES";
+
+}
+
+class MainMenuDelegate extends WatchUi.Menu2InputDelegate {
+    private var _view;
+
+    function initialize(view) {
+        Menu2InputDelegate.initialize();
+        _view = view;
     }
 
-    private function drawSelector(dc, cx, h) as Void {
-        header(dc, cx, h, "TELAS");
-        label(dc, cx, h * 0.28, (_selection + 1).format("%d") + " / " + CHOICES.format("%d"));
-        value(dc, cx, h * 0.42, selectedTitle(), Graphics.FONT_SMALL);
-        text(dc, cx, h * 0.72, "START ABRE", Graphics.FONT_XTINY, 0x83919D);
+    function onSelect(item as WatchUi.MenuItem) as Void {
+        _view.onMenuChoice(item.getId());
     }
 }

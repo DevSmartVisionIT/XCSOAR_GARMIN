@@ -8,13 +8,13 @@ module LogbookMenu {
     function open(session) as Void {
         var book = session.log;
         var menu = new WatchUi.Menu2({:title => "LOGBOOK"});
-        add(menu, "Tipo do voo", book.typeName(book.type), :type);
-        add(menu, "Competicao", nameOrNone(book.competition), :comp);
-        add(menu, "Nova competicao", null, :newComp);
-        add(menu, book.isFlying() ? "Encerrar voo" : "Iniciar voo",
-            book.isFlying() ? "Gravando" : "Automatico pelo GPS", :flight);
-        add(menu, "Voos", book.count().format("%d"), :list);
-        add(menu, "Piloto", "Estatisticas", :pilot);
+        add(menu, L.t("Tipo do voo"), book.typeName(book.type), :type);
+        add(menu, L.t("Competicao"), nameOrNone(book.competition), :comp);
+        add(menu, L.t("Nova competicao"), null, :newComp);
+        add(menu, book.isFlying() ? L.t("Encerrar voo") : L.t("Iniciar voo"),
+            book.isFlying() ? L.t("Gravando") : L.t("Automatico pelo GPS"), :flight);
+        add(menu, L.t("Voos"), book.count().format("%d"), :list);
+        add(menu, L.t("Piloto"), L.t("Estatisticas"), :pilot);
         WatchUi.pushView(menu, new LogbookDelegate(session, menu), WatchUi.SLIDE_LEFT);
     }
 
@@ -22,7 +22,7 @@ module LogbookMenu {
         menu.addItem(new WatchUi.MenuItem(label, sublabel, id, {}));
     }
 
-    function nameOrNone(name) { return "".equals(name) ? "Nenhuma" : name; }
+    function nameOrNone(name) { return "".equals(name) ? L.t("Nenhuma") : name; }
 
     function date(seconds) {
         var info = Gregorian.info(new Time.Moment(seconds), Time.FORMAT_SHORT);
@@ -45,12 +45,12 @@ module LogbookMenu {
 
     function openList(session, parent) as Void {
         var book = session.log;
-        var menu = new WatchUi.Menu2({:title => "VOOS"});
+        var menu = new WatchUi.Menu2({:title => L.t("VOOS")});
         for (var i = book.count() - 1; i >= 0; i -= 1) {
             var record = book.flight(i) as Array;
             add(menu, date(record[0]), summary(session, record), i);
         }
-        if (book.count() == 0) { add(menu, "Sem voos", null, -1); }
+        if (book.count() == 0) { add(menu, L.t("Sem voos"), null, -1); }
         WatchUi.pushView(menu, new FlightListDelegate(session, parent), WatchUi.SLIDE_LEFT);
     }
 
@@ -61,30 +61,30 @@ module LogbookMenu {
     function openFlight(session, index, row, parent) as Void {
         var record = session.log.flight(index) as Array;
         var menu = new WatchUi.Menu2({:title => date(record[0])});
-        add(menu, "Tipo", session.log.typeName(record[1]), :type);
-        add(menu, "Competicao", nameOrNone(record[2]), :comp);
-        add(menu, "Duracao", duration(record[3]), :info);
-        add(menu, "Distancia", distance(session, record[4]), :info);
-        add(menu, "Pontos", record[5].format("%d"), :info);
-        add(menu, "Termicas", "Dir " + record[6].format("%d") + "  Esq " + record[7].format("%d"), :info);
-        add(menu, "Melhor termica", climb(session, record[8]), :info);
-        add(menu, "Apagar voo", null, :remove);
+        add(menu, L.t("Tipo"), session.log.typeName(record[1]), :type);
+        add(menu, L.t("Competicao"), nameOrNone(record[2]), :comp);
+        add(menu, L.t("Duracao"), duration(record[3]), :info);
+        add(menu, L.t("Distancia"), distance(session, record[4]), :info);
+        add(menu, L.t("Pontos"), record[5].format("%d"), :info);
+        add(menu, L.t("Termicas"), L.t("Dir ") + record[6].format("%d") + L.t("  Esq ") + record[7].format("%d"), :info);
+        add(menu, L.t("Melhor termica"), climb(session, record[8]), :info);
+        add(menu, L.t("Apagar voo"), null, :remove);
         WatchUi.pushView(menu, new FlightDelegate(session, index, menu, row, parent), WatchUi.SLIDE_LEFT);
     }
 
     function openPilot(session) as Void {
         var sum = session.log.totals() as Array;
-        var menu = new WatchUi.Menu2({:title => "PILOTO"});
-        add(menu, "Voos", sum[0].format("%d"), :info);
-        add(menu, "Horas", duration(sum[1]), :info);
-        add(menu, "Distancia", distance(session, sum[2]), :info);
-        add(menu, "Provas", sum[4].format("%d"), :info);
-        add(menu, "Competicoes", session.log.competitions.size().format("%d"), :info);
-        add(menu, "Pontos", sum[7].format("%d"), :info);
-        add(menu, "Termicas", "Dir " + sum[8].format("%d") + "  Esq " + sum[9].format("%d"), :info);
-        add(menu, "Voo local", sum[3].format("%d"), :info);
-        add(menu, "Instrucao", sum[5].format("%d"), :info);
-        add(menu, "Navegacao", sum[6].format("%d"), :info);
+        var menu = new WatchUi.Menu2({:title => L.t("PILOTO")});
+        add(menu, L.t("Voos"), sum[0].format("%d"), :info);
+        add(menu, L.t("Horas"), duration(sum[1]), :info);
+        add(menu, L.t("Distancia"), distance(session, sum[2]), :info);
+        add(menu, L.t("Provas"), sum[4].format("%d"), :info);
+        add(menu, L.t("Competicoes"), session.log.competitions.size().format("%d"), :info);
+        add(menu, L.t("Pontos"), sum[7].format("%d"), :info);
+        add(menu, L.t("Termicas"), L.t("Dir ") + sum[8].format("%d") + L.t("  Esq ") + sum[9].format("%d"), :info);
+        add(menu, L.t("Voo local"), sum[3].format("%d"), :info);
+        add(menu, L.t("Instrucao"), sum[5].format("%d"), :info);
+        add(menu, L.t("Navegacao"), sum[6].format("%d"), :info);
         WatchUi.pushView(menu, new WatchUi.Menu2InputDelegate(), WatchUi.SLIDE_LEFT);
     }
 }
@@ -115,8 +115,8 @@ class LogbookDelegate extends WatchUi.Menu2InputDelegate {
             }
         } else if (id == :flight) {
             if (book.isFlying()) { book.finish(); } else { book.begin(true); }
-            item.setLabel(book.isFlying() ? "Encerrar voo" : "Iniciar voo");
-            item.setSubLabel(book.isFlying() ? "Gravando" : "Voo salvo");
+            item.setLabel(book.isFlying() ? L.t("Encerrar voo") : L.t("Iniciar voo"));
+            item.setSubLabel(book.isFlying() ? L.t("Gravando") : L.t("Voo salvo"));
             var list = _menu.getItem(_menu.findItemById(:list));
             if (list != null) { list.setSubLabel(book.count().format("%d")); }
         } else if (id == :list) {
@@ -195,7 +195,7 @@ class FlightDelegate extends WatchUi.Menu2InputDelegate {
         } else if (id == :remove) {
             if (!_confirm) {
                 _confirm = true;
-                item.setSubLabel("Toque de novo");
+                item.setSubLabel(L.t("Toque de novo"));
             } else {
                 book.remove(_index);
                 var list = _parent.getItem(_parent.findItemById(:list));

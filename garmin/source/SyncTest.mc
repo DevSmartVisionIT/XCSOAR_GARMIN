@@ -82,6 +82,94 @@ function ballastCountsOnlyOpenTime(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function varioBeepsFollowTheClimb(logger as Test.Logger) as Boolean {
+    var weak = VarioSound.pattern(0.5) as Array;
+    var strong = VarioSound.pattern(4.0) as Array;
+    return VarioSound.pattern(null) == null && VarioSound.pattern(0.0) == null &&
+        VarioSound.pattern(-1.0) == null && VarioSound.pattern(-3.0) != null &&
+        strong[0] > weak[0] && strong[2] < weak[2] &&
+        // Weak lift: +0.3 and +1.0 m/s are clearly apart.
+        (VarioSound.pattern(0.3) as Array)[2] - (VarioSound.pattern(1.0) as Array)[2] >= 250;
+}
+
+(:test)
+function circlingIsDetectedFromCourseOnly(logger as Test.Logger) as Boolean {
+    var circling = new Circling();
+    for (var i = 0; i < 20; i += 1) { circling.feed(90, 30.0); }
+    var ok = !circling.active;
+    for (var i = 0; i < 15; i += 1) { circling.feed((90 + i * 15) % 360, 28.0); }
+    ok = ok && circling.active;
+    for (var i = 0; i < 20; i += 1) { circling.feed(300, 30.0); }
+    ok = ok && !circling.active;
+    var walking = new Circling();
+    for (var i = 0; i < 30; i += 1) { walking.feed((i * 20) % 360, 1.5); }
+    return ok && !walking.active;
+}
+
+(:test)
+function gateRecordsAnnouncementThenStart(logger as Test.Logger) as Boolean {
+    var keys = ["tg_min", "tg_open", "tg_start", "tg_point", "tg_bearing", "tg_zero"];
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    var gate = new Gate("tg_");
+    var ok = gate.toOpen(1000) == null;
+    gate.press(1000);                       // "Gate opens in 20 minutes".
+    ok = ok && gate.openAt == 2200 && !gate.press(1100) && gate.openAt == 2200;
+    gate.adjust(-5, 1100);                  // Committee changed it.
+    ok = ok && gate.openAt == 1900 && gate.minutes == 20;
+    gate.press(1950);                       // First press only asks.
+    ok = ok && gate.startedAt == null;
+    gate.press(1952);
+    ok = ok && gate.startedAt == 1952;
+    gate.turnBearing(-10);
+    gate.setZero([-27.9, -53.33]);
+    var restarted = new Gate("tg_");
+    ok = ok && restarted.startedAt == 1952 && restarted.bearing == 350 && restarted.zero != null;
+    restarted.cancel();
+    ok = ok && restarted.openAt == null && restarted.startedAt == null;
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    return ok;
+}
+
+(:test)
+function newFlightForgetsTheLastStart(logger as Test.Logger) as Boolean {
+    var keys = ["nf_min", "nf_open", "nf_start", "nf_point", "nf_bearing", "nf_zero"];
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    var gate = new Gate("nf_");
+    gate.press(1000);                       // Announced on this launch.
+    gate.newFlight(1100);
+    var ok = gate.openAt == 2200;
+    gate.press(2300);
+    gate.press(2301);
+    ok = ok && gate.startedAt == 2301;
+    gate.turnBearing(20);
+    gate.newFlight(9000);
+    ok = ok && gate.openAt == null && gate.startedAt == null && gate.bearing == 20;
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    return ok;
+}
+
+(:test)
+function circlingHoldsAShortStraightening(logger as Test.Logger) as Boolean {
+    var circling = new Circling();
+    for (var i = 0; i < 20; i += 1) { circling.feed((i * 15) % 360, 25.0); }
+    for (var i = 0; i < 5; i += 1) { circling.feed(285, 25.0); }
+    var ok = circling.active;
+    for (var i = 0; i < 4; i += 1) { circling.feed(285, 25.0); }
+    return ok && !circling.active;
+}
+
+(:test)
+function integratorAveragesTheLast30Seconds(logger as Test.Logger) as Boolean {
+    var session = new FlightSession();
+    var ok = session.integratedClimb() == null;
+    for (var i = 0; i < 30; i += 1) { session.feedIntegrator(-1.0); }
+    for (var i = 0; i < 15; i += 1) { session.feedIntegrator(3.0); }
+    ok = ok && (session.integratedClimb() - 1.0).abs() < 0.01;
+    session.feedIntegrator(null);
+    return ok && session.integratedClimb() == null;
+}
+
+(:test)
 function logbookSavesAndTotals(logger as Test.Logger) as Boolean {
     var keys = ["t_flights", "t_comps", "t_old", "t_type", "t_comp"];
     for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
@@ -110,6 +198,8 @@ function logbookSavesAndTotals(logger as Test.Logger) as Boolean {
 
 (:test)
 function armedOnPhoneReachesWatch(logger as Test.Logger) as Boolean {
+    L.lang = 0;
+    L.table = null; // Portuguese notices, whatever the watch speaks.
     var session = new FlightSession();
     session.receive(packet(1, false));
     var before = session.armed() == false && session.notice() == null;
