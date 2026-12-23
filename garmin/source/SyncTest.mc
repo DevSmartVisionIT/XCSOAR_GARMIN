@@ -131,6 +131,24 @@ function gateRecordsAnnouncementThenStart(logger as Test.Logger) as Boolean {
 }
 
 (:test)
+function newFlightForgetsTheLastStart(logger as Test.Logger) as Boolean {
+    var keys = ["nf_min", "nf_open", "nf_start", "nf_point", "nf_bearing", "nf_zero"];
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    var gate = new Gate("nf_");
+    gate.press(1000);                       // Announced on this launch.
+    gate.newFlight(1100);
+    var ok = gate.openAt == 2200;
+    gate.press(2300);
+    gate.press(2301);
+    ok = ok && gate.startedAt == 2301;
+    gate.turnBearing(20);
+    gate.newFlight(9000);
+    ok = ok && gate.openAt == null && gate.startedAt == null && gate.bearing == 20;
+    for (var i = 0; i < keys.size(); i += 1) { Storage.deleteValue(keys[i]); }
+    return ok;
+}
+
+(:test)
 function circlingHoldsAShortStraightening(logger as Test.Logger) as Boolean {
     var circling = new Circling();
     for (var i = 0; i < 20; i += 1) { circling.feed((i * 15) % 360, 25.0); }

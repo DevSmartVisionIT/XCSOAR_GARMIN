@@ -1,6 +1,6 @@
 # Contrato provisório de recepção Android -> Garmin (v1)
 
-**Não há aplicação Android Bridge pronta neste pacote.** O callback do relógio pode receber mensagens via `Communications.registerForPhoneAppMessages`, mas isso depende de uma aplicação Android que envie pacotes compatíveis via Garmin Mobile SDK. Um pacote aceito indica **mensagem recebida**, não prova que o XCSoar realmente forneceu o conteúdo.
+A ponte Android está em [../android](../android/README.md). Ela envia só o que o XCSoar exporta por script Lua, não envia `armed` e **ainda não foi testada em voo**. Um pacote aceito indica **mensagem recebida**, não prova que o XCSoar realmente forneceu o conteúdo.
 
 Mensagem ilustrativa para teste, com dicionário de chaves de texto:
 

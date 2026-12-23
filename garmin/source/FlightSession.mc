@@ -119,6 +119,7 @@ class FlightSession {
         log = new Logbook("log_");
         ballast = new Ballast("ballast_");
         gate = new Gate("gate_");
+        gate.expire(Time.now().value());
         var saved = Storage.getValue("source_mode_v2");
         if (saved == 0 || saved == 1 || saved == 2) {
             mode = saved;
@@ -134,6 +135,33 @@ class FlightSession {
         if (savedHome instanceof Array && savedHome.size() == 3) {
             home = savedHome as Array<Numeric>;
         }
+    }
+
+    // Nothing from the flight before carries into the statistics or the start.
+    function newFlight() as Void {
+        log.began = false;
+        _climb = {};
+        _wind = {};
+        _legs = [];
+        _legMeters = [];
+        _thermals = [];
+        _airSeconds = 0;
+        _circlingSeconds = 0;
+        _lastVarios = [];
+        _turnDegrees = 0;
+        _turnClimb = 0.0;
+        _turnSamples = 0;
+        _turnHeading = null;
+        _climbStart = null;
+        _average = 0.0;
+        _preview = 0;
+        _taskIndex = -1;
+        gate.newFlight(Time.now().value());
+    }
+
+    // The start gate is for competitions. An announced one stays on screen.
+    function hasGate() {
+        return demo || log.type == log.COMPETITION || gate.openAt != null;
     }
 
     function setMode(nextMode) as Void {
@@ -297,6 +325,11 @@ class FlightSession {
 
     // Arrival height needs polar, wind and terrain, so only XCSoar provides it.
     function homeArrival() { return xcHome("home_arrival_m", -12000, 12000); }
+
+    function homeEstimated() {
+        var data = demo ? null : packet();
+        return data != null && (data as Dictionary)["home_estimate"] == true;
+    }
 
     // Glide needed to reach take-off elevation: geometry only, no safety margin.
     function homeGlideNeeded() {
@@ -833,6 +866,7 @@ class FlightSession {
         if (activity != null && activity has :rawAmbientPressure) {
             recorder.feed(activity.rawAmbientPressure);
         }
+        if (log.began) { newFlight(); }
         if (!demo && log.isFlying()) {
             _airSeconds += 1;
             if (_circling.active) { _circlingSeconds += 1; }

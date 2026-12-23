@@ -86,6 +86,17 @@ class Gate {
         save();
     }
 
+    // A new flight keeps the briefing (delay, point, course) but no times from
+    // the flight before. An opening announced on this launch is kept.
+    function newFlight(now) as Void {
+        if (startedAt != null || (openAt != null && now - openAt > 3600)) { cancel(); }
+    }
+
+    // Left over from another day.
+    function expire(now) as Void {
+        if (openAt != null && now - openAt > 43200) { cancel(); }
+    }
+
     function cancel() as Void {
         openAt = null;
         startedAt = null;

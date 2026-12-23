@@ -21,6 +21,7 @@ class Logbook {
     var type = 0;               // Applied to the next saved flight.
     var competition = "";
     var competitions as Array = [];
+    var began = false;          // A flight started; the session clears its own data.
 
     private var _prefix;
     private var _flights as Array = [];
@@ -93,6 +94,7 @@ class Logbook {
     function begin(manual) as Void {
         if (_start != null) { return; }
         _start = Time.now().value();
+        began = true;
         _manual = manual;
         _meters = 0.0;
         _points = 0;

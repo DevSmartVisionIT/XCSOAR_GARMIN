@@ -64,6 +64,10 @@ class FlightView extends WatchUi.View {
             _settingsRow = (_settingsRow + SETTING_ROWS + step) % SETTING_ROWS;
         } else if (_page <= LAST_FLIGHT) {
             _page = (_page + LAST_FLIGHT + 1 + step) % (LAST_FLIGHT + 1);
+            // Local, instruction and navigation flights have no start gate.
+            if (_page == LARGADA && !_session.hasGate()) {
+                _page = (_page + LAST_FLIGHT + 1 + step) % (LAST_FLIGHT + 1);
+            }
             _autoThermalPage = false;
         } else if (_page <= COMPROVACOES) {
             var count = COMPROVACOES - TEMPOS + 1;
@@ -621,7 +625,9 @@ class FlightView extends WatchUi.View {
         value(dc, w * 0.31, h * 0.75, heightText(_session.xcValue("agl_m", -500, 12000)),
             Graphics.FONT_SMALL);
         label(dc, w * 0.69, h * 0.68, L.t("CHEG. CASA"));
-        text(dc, w * 0.69, h * 0.75, arrivalText(arrival), Graphics.FONT_SMALL,
+        // "~": worked out from a glide ratio, not XCSoar's own glide computer.
+        var mark = arrival != null && _session.homeEstimated() ? "~" : "";
+        text(dc, w * 0.69, h * 0.75, mark + arrivalText(arrival), Graphics.FONT_SMALL,
             arrivalColor(arrival));
     }
 
