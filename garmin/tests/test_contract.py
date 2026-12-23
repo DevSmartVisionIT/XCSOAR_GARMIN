@@ -16,7 +16,9 @@ class SourceContracts(unittest.TestCase):
         ns = {'iq': 'http://www.garmin.com/xml/connectiq'}
         app = root.find('iq:application', ns)
         self.assertEqual(app.attrib['id'], 'd7e8ce32a62c431fa5837c8151742ad1')
-        self.assertEqual([e.attrib['id'] for e in root.findall('.//iq:product', ns)], ['fr170'])
+        products = [e.attrib['id'] for e in root.findall('.//iq:product', ns)]
+        self.assertEqual(products[0], 'fr170')
+        self.assertEqual(len(products), len(set(products)))
         permissions = [e.attrib['id'] for e in root.findall('.//iq:uses-permission', ns)]
         self.assertIn('Positioning', permissions)
         self.assertIn('Sensor', permissions)

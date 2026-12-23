@@ -149,6 +149,7 @@ class FlightView extends WatchUi.View {
         menu.addItem(new WatchUi.MenuItem(L.t("ESTATISTICAS"), null, :stats, {}));
         menu.addItem(new WatchUi.MenuItem("Logbook", null, :logbook, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Ajustes"), null, :settings, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Tela em voo"), _session.screenName(), :screen, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Testar som"), null, :sound, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Tom do som"), _session.pitchName(), :pitch, {}));
         menu.addItem(new WatchUi.MenuItem("Idioma / Language", L.name(), :lang, {}));
@@ -163,6 +164,8 @@ class FlightView extends WatchUi.View {
         WatchUi.popView(WatchUi.SLIDE_DOWN);
         if (id == :lang) {
             _session.nextLanguage();
+        } else if (id == :screen) {
+            _session.nextScreen();
         } else if (id == :sound) {
             _session.testSound();
         } else if (id == :pitch) {
