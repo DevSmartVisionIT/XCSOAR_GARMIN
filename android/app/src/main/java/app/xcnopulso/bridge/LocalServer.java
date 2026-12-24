@@ -60,9 +60,11 @@ final class LocalServer extends Thread {
             body = protocol.takeCommand(now);
         }
         OutputStream out = client.getOutputStream();
+        byte[] text = body.getBytes(StandardCharsets.UTF_8); // Task names may have accents.
         out.write(("HTTP/1.1 " + (query == null ? "404 Not Found" : "200 OK")
-            + "\r\nContent-Type: text/plain\r\nContent-Length: " + body.length()
-            + "\r\nConnection: close\r\n\r\n" + body).getBytes(StandardCharsets.US_ASCII));
+            + "\r\nContent-Type: text/plain\r\nContent-Length: " + text.length
+            + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        out.write(text);
         out.flush();
         if (query != null) { readings.onReading(protocol.packet(query, now)); }
     }

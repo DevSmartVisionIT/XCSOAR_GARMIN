@@ -146,6 +146,11 @@ class FlightView extends WatchUi.View {
         if (_page == LASTRO) {
             menu.addItem(new WatchUi.MenuItem(L.t("Tempo de lastro"), null, :ballast, {}));
         }
+        var task = _session.chosen("task");
+        menu.addItem(new WatchUi.MenuItem(L.t("Prova"),
+            task.equals("") ? L.t("Ativa no XCSoar") : task, :task, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Planador"), _session.chosen("plane"), :plane, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Pista"), fieldText(), :field, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("ESTATISTICAS"), null, :stats, {}));
         menu.addItem(new WatchUi.MenuItem("Logbook", null, :logbook, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Ajustes"), null, :settings, {}));
@@ -153,6 +158,7 @@ class FlightView extends WatchUi.View {
         menu.addItem(new WatchUi.MenuItem(L.t("Testar som"), null, :sound, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Tom do som"), _session.pitchName(), :pitch, {}));
         menu.addItem(new WatchUi.MenuItem("Idioma / Language", L.name(), :lang, {}));
+        menu.addItem(new WatchUi.MenuItem(L.t("Sobre"), "v" + About.VERSION, :about, {}));
         menu.addItem(new WatchUi.MenuItem(L.t("Sair do app"), L.t("Encerra a gravacao"), :exit, {}));
         WatchUi.pushView(menu, new MainMenuDelegate(self), WatchUi.SLIDE_UP);
     }
@@ -162,7 +168,9 @@ class FlightView extends WatchUi.View {
             System.exit();
         }
         WatchUi.popView(WatchUi.SLIDE_DOWN);
-        if (id == :lang) {
+        if (id == :about) {
+            About.open();
+        } else if (id == :lang) {
             _session.nextLanguage();
         } else if (id == :screen) {
             _session.nextScreen();
@@ -174,6 +182,12 @@ class FlightView extends WatchUi.View {
             GateMenu.open(_session);
         } else if (id == :ballast) {
             BallastMenu.open(_session.ballast);
+        } else if (id == :plane) {
+            Picker.open(_session, "plane");
+        } else if (id == :task) {
+            Picker.open(_session, "task");
+        } else if (id == :field) {
+            Picker.open(_session, "field");
         } else if (id == :logbook) {
             LogbookMenu.open(_session);
         } else if (id == :stats) {
@@ -348,13 +362,13 @@ class FlightView extends WatchUi.View {
         var name = _session.waypointName();
         var armed = _session.armed();
 
-        text(dc, cx, h * 0.07, sourceText(L.t("ARMAR")), Graphics.FONT_XTINY, sourceColor());
+        text(dc, cx, h * 0.07, sourceText(L.t("REGISTRAR")), Graphics.FONT_XTINY, sourceColor());
         label(dc, cx, h * 0.19, kind);
         value(dc, cx, h * 0.28, name == null ? "--" : name, Graphics.FONT_SMALL);
 
-        var state = armed == null ? L.t("ESTADO --") : (armed ? L.t("ARMADO") : L.t("DESARMADO"));
+        var state = armed == null ? L.t("ESTADO --") : (armed ? L.t("REGISTRADO") : L.t("SEM REGISTRO"));
         var color = armed == true ? GREEN : Graphics.COLOR_WHITE;
-        var hint = armed == true ? L.t("START DESARMA") : L.t("START ARMA");
+        var hint = armed == true ? L.t("START CANCELA") : L.t("START REGISTRA");
         if (_session.command == _session.CMD_CONFIRM) {
             state = L.t("CONFIRMA?");
             color = AMBER;
@@ -597,6 +611,13 @@ class FlightView extends WatchUi.View {
 
     // Final glide back to the take-off point. MacCready, speed to fly and arrival
     // height come from XCSoar; the watch has no polar and does not compute them.
+    // An unnamed field (marked or taken at take-off) must not show as blank.
+    private function fieldText() as String {
+        var name = _session.chosen("field");
+        if (!name.equals("")) { return name; }
+        return L.t(_session.homeDistance() == null ? "SEM CASA" : "Da decolagem");
+    }
+
     private function drawNavigation(dc, w, h) as Void {
         var cx = w / 2;
         var bearing = _session.homeBearing();
@@ -615,7 +636,7 @@ class FlightView extends WatchUi.View {
             distance == null && _session.home == null ? L.t("SEM CASA") : distanceText(distance),
             Graphics.FONT_SMALL);
 
-        label(dc, w * 0.29, h * 0.25, "MC");
+        label(dc, w * 0.29, h * 0.25, "MCReady");
         value(dc, w * 0.29, h * 0.32, mcText(_session.xcValue("mc_mps", 0, 10)),
             Graphics.FONT_XTINY);
         label(dc, w * 0.70, h * 0.25, L.t("V. IDEAL"));

@@ -47,6 +47,10 @@ local function send()
   elseif reply.body == "disarm" then
     xcsoar.fire_legacy_event("ArmAdvance", "off")
     done = "disarm"
+  elseif reply.body and reply.body:sub(1, 5) == "load:" then
+    -- The saved task picked on the watch replaces XCSoar's task.
+    xcsoar.fire_legacy_event("TaskLoad", "tasks/" .. reply.body:sub(6) .. ".tsk")
+    done = "load"
   end
 end
 

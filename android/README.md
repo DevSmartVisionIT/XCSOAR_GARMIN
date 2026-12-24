@@ -18,7 +18,7 @@ XCSoar (script Lua) → HTTP em 127.0.0.1:4353 → app ponte → Garmin Connect 
 
 ## Pontos da prova
 
-Na ponte, toque em **Escolher a pasta do XCSoar (prova)** e escolha a pasta que contém 	asks (no Xiaomi,
+Na ponte, toque em **Escolher a pasta do XCSoar (org.xcsoar.play)** e escolha a pasta que contém 	asks (no Xiaomi,
 `Android/media/org.xcsoar.play`). A ponte lê `tasks/Default.tsk` a cada 10 s, ou seja, a prova **ativada** no
 XCSoar. O ponto ativo é deduzido do rumo e da distância informados pelo XCSoar; fora da prova (modo
 "ir para"), a lista não é enviada. A altura de chegada só existe para o ponto ativo.

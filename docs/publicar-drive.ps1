@@ -27,6 +27,7 @@ foreach ($modelo in $modelos) {
 Pop-Location
 
 python (Join-Path $PSScriptRoot 'gerar_manual.py') "$work\manual.html"
+if ($LASTEXITCODE -ne 0) { throw 'O manual não foi gerado.' }
 $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
 $pdf = "$work\Manual-XC-no-pulso.pdf"
 Remove-Item $pdf -ErrorAction SilentlyContinue

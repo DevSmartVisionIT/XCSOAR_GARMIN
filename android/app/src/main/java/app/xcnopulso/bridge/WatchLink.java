@@ -26,7 +26,7 @@ final class WatchLink {
     private boolean ready;
     private long sendingSince;
 
-    String status = "Iniciando o Garmin Connect";
+    String status = L.t("Iniciando o Garmin Connect");
     int delivered;
     int failed;
     int commands;
@@ -44,7 +44,7 @@ final class WatchLink {
                 findWatch();
             }
             @Override public void onInitializeError(ConnectIQ.IQSdkErrorStatus error) {
-                status = "Garmin Connect indisponível: " + error;
+                status = L.t("Garmin Connect indisponível: %s", error);
             }
             @Override public void onSdkShutDown() {
                 ready = false;
@@ -58,19 +58,19 @@ final class WatchLink {
         try {
             List<IQDevice> known = connect.getKnownDevices();
             if (known == null || known.isEmpty()) {
-                status = "Nenhum relógio pareado no Garmin Connect";
+                status = L.t("Nenhum relógio pareado no Garmin Connect");
                 return;
             }
             for (IQDevice candidate : known) {
                 if (connect.getDeviceStatus(candidate) != IQDevice.IQDeviceStatus.CONNECTED) { continue; }
                 device = candidate;
                 for (String id : APP_IDS) { askFor(id); }
-                status = "Relógio conectado, procurando o app";
+                status = L.t("Relógio conectado, procurando o app");
                 return;
             }
-            status = "Relógio não conectado";
+            status = L.t("Relógio não conectado");
         } catch (Exception e) {
-            status = "Falha no Garmin Connect: " + e.getClass().getSimpleName();
+            status = L.t("Falha no Garmin Connect: %s", e.getClass().getSimpleName());
         }
     }
 
@@ -79,7 +79,7 @@ final class WatchLink {
             @Override public void onApplicationInfoReceived(IQApp found) {
                 if (app != null) { return; }
                 app = new IQApp(id);
-                status = "Ligado a " + device.getFriendlyName() + " (app " + id.substring(0, 4) + ")";
+                status = L.t("Ligado a %s (app %s)", device.getFriendlyName(), id.substring(0, 4));
                 listen();
             }
             @Override public void onApplicationNotInstalled(String applicationId) { }
@@ -94,7 +94,7 @@ final class WatchLink {
                 }
             });
         } catch (Exception e) {
-            status = "Sem retorno do relógio: " + e.getClass().getSimpleName();
+            status = L.t("Sem retorno do relógio: %s", e.getClass().getSimpleName());
         }
     }
 
@@ -116,7 +116,7 @@ final class WatchLink {
         } catch (Exception e) {
             sendingSince = 0;
             app = null;
-            status = "Envio falhou: " + e.getClass().getSimpleName();
+            status = L.t("Envio falhou: %s", e.getClass().getSimpleName());
         }
     }
 

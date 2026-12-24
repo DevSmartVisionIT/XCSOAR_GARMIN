@@ -228,7 +228,7 @@
         <strong class="distance"><span id="navigation-distance">18,2</span> <span class="unit distance-unit">km</span></strong>
       </div>
       <div class="metrics">
-        <div><span class="label">MC</span><strong id="home-mc">1,5 m/s</strong></div>
+        <div><span class="label">MCReady</span><strong id="home-mc">1,5 m/s</strong></div>
         <div><span class="label">V. ideal</span><strong id="home-stf">120 km/h</strong></div>
       </div>
       <div class="glide-band" role="img" aria-label="Acima do planeio"><i id="glide-ball"></i></div>
@@ -269,12 +269,12 @@
       <strong class="exit" id="climb-exit">Saída · Ponto 02</strong>
       <div class="wind" id="climb-wind"><div class="arrow" aria-hidden="true"></div><span id="wind-label">12 km/h</span></div>
     </section>
-    <section id="arm" class="page setup" aria-label="Armar" hidden>
-      <p class="status">Armar · XCSoar</p>
+    <section id="arm" class="page setup" aria-label="Registrar" hidden>
+      <p class="status">Registrar · XCSoar</p>
       <span class="label">Área</span>
       <h2 class="setup-title">Ponto 02</h2>
-      <strong class="delta" id="arm-state">DESARMADO</strong>
-      <span class="label" id="arm-hint">START arma</span>
+      <strong class="delta" id="arm-state">SEM REGISTRO</strong>
+      <span class="label" id="arm-hint">START registra</span>
     </section>
     <section id="ballast" class="page setup" aria-label="Lastro" hidden>
       <p class="status">Lastro</p>
@@ -354,7 +354,7 @@
     <button type="button" data-page="climb" aria-pressed="false">Climb</button>
     <button type="button" data-page="gate" aria-pressed="false">Largada</button>
     <button type="button" data-page="task" aria-pressed="false">Prova</button>
-    <button type="button" data-page="arm" aria-pressed="false">Armar</button>
+    <button type="button" data-page="arm" aria-pressed="false">Registrar</button>
     <button type="button" data-page="ballast" aria-pressed="false">Lastro</button>
   </div>
   <p style="margin: 14px 0 6px; text-align: center; color: #b9bec5">Estatísticas · pelo menu (segure UP)</p>
@@ -647,8 +647,8 @@
     document.getElementById("point-controls").hidden = activePage !== "flight";
     document.getElementById("dump-controls").hidden = activePage !== "ballast";
     document.getElementById("gate-controls").hidden = activePage !== "gate";
-    document.getElementById("arm-state").textContent = !connected ? "SEM LINK" : armStep === 1 ? "CONFIRMA?" : armed ? "ARMADO" : "DESARMADO";
-    document.getElementById("arm-hint").textContent = armStep === 1 ? "START confirma" : armed ? "START desarma" : "START arma";
+    document.getElementById("arm-state").textContent = !connected ? "SEM LINK" : armStep === 1 ? "CONFIRMA?" : armed ? "REGISTRADO" : "SEM REGISTRO";
+    document.getElementById("arm-hint").textContent = armStep === 1 ? "START confirma" : armed ? "START cancela" : "START registra";
     const canNavigate = connected || gpsFix;
     source.textContent = connected ? "Casa · XCSoar" : gpsFix ? "Casa · GPS do relógio" : "Casa · sem GPS";
     document.getElementById("flight-next").textContent = connected ? formatNumber(3.4 * units.travelFactor, 1) : "—";
@@ -702,7 +702,7 @@
         : "O Garmin continua usando o GPS local. AGL fica indisponível sem os dados de terreno do XCSoar.";
     } else if (activePage === "navigation") {
       note.textContent = connected
-        ? "A linha branca é a faixa de planeio para casa: bolinha verde acima, vermelha abaixo. MC, velocidade ideal e chegada vêm do XCSoar."
+        ? "A linha branca é a faixa de planeio para casa: bolinha verde acima, vermelha abaixo. MCReady, velocidade ideal e chegada vêm do XCSoar."
         : gpsFix
           ? "O relógio usa o local de decolagem salvo para direção, distância e L/D necessário. A altura de chegada depende do XCSoar."
           : "O local de decolagem está salvo. A direção e a distância voltam quando houver posição válida.";
@@ -717,7 +717,7 @@
           ? "A subida é estimada pelo barômetro. A seta âmbar continua apontando para o último ponto salvo."
           : "A subida é estimada pelo barômetro. A seta de saída aguarda uma posição válida.";
     } else if (activePage === "arm") {
-      note.textContent = "O primeiro START pede confirmação, o segundo envia. Em AAT, armar avança a prova imediatamente.";
+      note.textContent = "O primeiro START pede confirmação, o segundo envia. Em AAT, registrar avança a prova imediatamente.";
     } else if (["legs", "climbs", "turns", "climbtime", "winds", "score", "logbook", "pilot"].includes(activePage)) {
       note.textContent = "Valores de exemplo. A troca de unidades e a perda de conexão não alteram esta tela da prévia.";
     } else if (activePage === "units") {
