@@ -204,7 +204,7 @@ function armedOnPhoneReachesWatch(logger as Test.Logger) as Boolean {
     session.receive(packet(1, false));
     var before = session.armed() == false && session.notice() == null;
     session.receive(packet(2, true));
-    return before && session.armed() == true && "ARMADO".equals(session.notice());
+    return before && session.armed() == true && "REGISTRADO".equals(session.notice());
 }
 
 (:test)

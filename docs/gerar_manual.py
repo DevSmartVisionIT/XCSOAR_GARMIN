@@ -1,13 +1,19 @@
 """Writes the user manual (HTML, to be printed to PDF) to the path given."""
 import base64
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 SHOTS = Path(__file__).resolve().parent.parent / 'garmin' / 'loja'
 
 def shot(name, caption):
-    data = base64.b64encode((SHOTS / (name + '.png')).read_bytes()).decode()
+    file = SHOTS / (name + '.png')
+    # The store screenshots may be moved away for posting; the committed copy serves.
+    raw = file.read_bytes() if file.exists() else subprocess.run(
+        ['git', 'show', f'HEAD:garmin/loja/{name}.png'], cwd=SHOTS.parent.parent,
+        capture_output=True, check=True).stdout
+    data = base64.b64encode(raw).decode()
     return f'<figure><img src="data:image/png;base64,{data}"><figcaption>{caption}</figcaption></figure>'
 
 MODELS = json.loads((Path(__file__).parent / 'modelos.json').read_text(encoding='utf-8'))
@@ -51,14 +57,14 @@ Só o FR170 foi usado em um relógio de verdade</td></tr>
 <li>Toque em <b>Salvar o script do XCSoar</b> e salve <b>init.lua</b> em
 <b>Android/media/org.xcsoar.play/lua/</b> (XCSoar de fora da Play Store: <b>org.xcsoar/lua/</b>).
 Se já houver um init.lua, junte os dois.</li>
-<li>Toque em <b>Escolher a pasta do XCSoar (prova)</b> e escolha <b>org.xcsoar.play</b>.</li>
+<li>Toque em <b>Escolher a pasta do XCSoar (org.xcsoar.play)</b> e escolha <b>org.xcsoar.play</b>.</li>
 <li>Feche e reabra o XCSoar.</li>
 </ol>
 
 <h2>4. Botões do relógio</h2>
 <table>
 <tr><td><b>UP / DOWN</b></td><td>Passa pelas telas de voo</td></tr>
-<tr><td><b>START</b></td><td>Ação da tela (armar, lastro, largada, próximo ponto); nas outras, abre o menu</td></tr>
+<tr><td><b>START</b></td><td>Ação da tela (registrar, lastro, largada, próximo ponto); nas outras, abre o menu</td></tr>
 <tr><td><b>Segurar UP</b></td><td>Menu: estatísticas, logbook, ajustes, som, idioma, sair</td></tr>
 <tr><td><b>BACK</b></td><td>Volta para a tela Voo. Não fecha o app</td></tr>
 </table>
@@ -78,15 +84,23 @@ acesas. Para não apagar, ative no relógio o <b>Always On / Sempre ligado</b> n
 {shot('02-thermal', '<b>Térmica:</b> abre sozinha ao girar; o número do centro é a média dos últimos 30 s')}
 {shot('05-task', '<b>Prova:</b> ponto ativo')}
 {shot('04-start-gate', '<b>Largada:</b> só em competição')}
-{shot('06-arm', '<b>Armar:</b> envia o pedido; confira no XCSoar')}
+{shot('06-arm', '<b>Registrar:</b> envia o pedido; confira no XCSoar')}
 {shot('07-ballast', '<b>Lastro:</b> START ao abrir e ao fechar a válvula')}
 </div>
 
 <h2>6. Casa (pista)</h2>
 <p>A pista é o local onde o celular esperou parado por 30 s antes da decolagem, ou onde se toca em
 <b>Marcar a pista aqui</b> na ponte. Sem nenhum dos dois, vale a largada da prova. A chegada marcada
-com <b>~</b> usa razão de planeio fixa (ajustável na ponte, 30:1 de partida), o vento e a altura de
-segurança do XCSoar. <b>Não considera a polar, o MacCready nem o relevo.</b></p>
+com <b>~</b> usa a polar do planador escolhido (sem planador, a razão fixa da ponte), o vento e a altura de
+segurança do XCSoar. <b>Não considera o relevo.</b></p>
+
+<h2>Planador e pista</h2>
+<p>Na ponte, escolha a pasta do XCSoar. No relógio, <b>menu &gt; Planador</b> lista os planadores de
+<b>planes</b> e <b>menu &gt; Pista</b> lista os aeródromos mais próximos dos arquivos de <b>waypoints</b>.
+Na ponte, <b>Planadores do catálogo do XCSoar</b> marca outros planadores, sem criar arquivos.
+<b>Menu &gt; Prova</b> lista as provas salvas na pasta <b>tasks</b>. A prova escolhida é carregada no XCSoar
+(salve o script novo e reabra o XCSoar). Um "Go To" feito no XCSoar aparece com o nome do waypoint. Com um planador escolhido, a chegada em casa e a velocidade ideal usam a polar dele e o MCReady, sem
+corrigir lastro, mosquitos nem relevo.</p>
 
 <h2>7. Voos e largada</h2>
 <p>Antes de decolar, escolha o tipo em <b>Logbook &gt; Tipo do voo</b>: local, competição, instrução
@@ -106,7 +120,7 @@ dois toques registram a sua largada.</p>
 
 <h2>9. Limitações conhecidas</h2>
 <ul>
-<li>O XCSoar não exporta por script a velocidade ideal nem o estado "armado".</li>
+<li>O XCSoar não exporta por script a velocidade ideal nem o estado "registrado" (armado no XCSoar).</li>
 <li>Funcionamento com o celular em segundo plano ou de tela apagada ainda não foi verificado.</li>
 <li>Se o XCSoar ficar lento, renomeie init.lua para init.off e reabra o XCSoar.</li>
 <li>O arquivo IGC gravado pelo relógio não é homologado; o registro oficial continua no XCSoar ou no

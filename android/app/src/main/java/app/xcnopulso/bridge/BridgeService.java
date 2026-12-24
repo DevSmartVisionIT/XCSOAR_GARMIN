@@ -5,7 +5,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.widget.Toast;
 import android.net.Uri;
 import android.provider.DocumentsContract;
@@ -18,6 +20,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -39,7 +45,7 @@ public class BridgeService extends Service {
     long lastReadingAt;
     private int testSeconds;
     private Thread reader;
-    String taskStatus = "Prova: pasta do XCSoar não escolhida";
+    String taskStatus = L.t("Prova: pasta do XCSoar não escolhida");
 
     private final Runnable look = new Runnable() {
         @Override public void run() {
@@ -49,7 +55,7 @@ public class BridgeService extends Service {
     };
 
     String homeStatus() {
-        return protocol.home.field() == null ? "Pista: ainda não definida" : "Pista: definida";
+        return protocol.home.field() == null ? L.t("Pista: ainda não definida") : L.t("Pista: definida");
     }
 
     void glideRatio(int ratio) {
@@ -63,6 +69,118 @@ public class BridgeService extends Service {
             .putString("field", field[0] + "," + field[1] + "," + field[2]).apply();
     }
 
+    private String lastDefault;
+
+    /** A task changed on the phone wins over the one picked on the watch. */
+    private void followPhone() {
+        String now = readFolder("tasks", ".tsk").get("Default.tsk");
+        if (now == null) { return; }
+        if (lastDefault != null && !lastDefault.equals(now)) { protocol.chooseTask(""); }
+        lastDefault = now;
+    }
+
+    /** The saved tasks by name; Default.tsk is XCSoar's active one. */
+    private void listTasks() {
+        List<String> names = new ArrayList<>();
+        for (String file : readFolder("tasks", ".tsk").keySet()) {
+            String name = file.substring(0, file.length() - 4);
+            if (!name.equalsIgnoreCase("Default")) { names.add(name); }
+        }
+        Collections.sort(names);
+        protocol.tasks(names);
+    }
+
+    /** Every planes/*.xcp that has a polar, by file name. */
+    private void readPlanes() {
+        Map<String, Polar> found = new HashMap<>();
+        for (Map.Entry<String, String> file : readFolder("planes", ".xcp").entrySet()) {
+            Polar polar = Polar.parse(file.getValue());
+            if (polar != null) { found.put(file.getKey().replaceFirst("(?i)\\.xcp$", ""), polar); }
+        }
+        Map<String, String> catalog = catalog(this);
+        for (String name : getSharedPreferences("bridge", MODE_PRIVATE)
+                .getStringSet("catalog", Collections.<String>emptySet())) {
+            Polar polar = catalog.containsKey(name) ? Polar.parse(catalog.get(name)) : null;
+            // A plane file of the pilot's own wins over the catalogue's.
+            if (polar != null && !found.containsKey(name)) { found.put(name, polar); }
+        }
+        protocol.planes(found);
+    }
+
+    static Map<String, String> catalog(Context context) {
+        try (InputStream in = context.getAssets().open("polars.tsv")) {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n = in.read(buffer); n > 0; n = in.read(buffer)) { text.write(buffer, 0, n); }
+            return Catalog.parse(new String(text.toByteArray(), StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            return Collections.emptyMap();
+        }
+    }
+
+    private void readFields() {
+        Map<String, Fields.Field> found = Fields.empty();
+        Map<String, Fields.Field> all = Fields.empty();
+        for (String text : readFolder("waypoints", ".cup").values()) {
+            Fields.read(text, found);
+            Fields.read(text, all, false);
+        }
+        protocol.fields(found);
+        protocol.waypoints(all);
+    }
+
+    /** File name to contents, for one kind of file in a folder of XCSoar's data. */
+    private Map<String, String> readFolder(String name, String extension) {
+        Map<String, String> files = new HashMap<>();
+        String folder = getSharedPreferences("bridge", MODE_PRIVATE).getString("folder", null);
+        if (folder == null) { return files; }
+        try {
+            Uri tree = Uri.parse(folder);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree,
+                DocumentsContract.getTreeDocumentId(tree) + "/" + name);
+            String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME};
+            try (Cursor cursor = getContentResolver().query(children, columns, null, null, null)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    String file = cursor.getString(1);
+                    if (!file.toLowerCase(Locale.ROOT).endsWith(extension)) { continue; }
+                    files.put(file, readText(
+                        DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0))));
+                }
+            }
+        } catch (Exception e) {
+            // No such folder: nothing to offer.
+        }
+        return files;
+    }
+
+    private String readText(Uri file) throws Exception {
+        try (InputStream in = getContentResolver().openInputStream(file)) {
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int n = in.read(buffer); n > 0 && text.size() < 2000000; n = in.read(buffer)) {
+                text.write(buffer, 0, n);
+            }
+            return new String(text.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private void keepChoice() {
+        getSharedPreferences("bridge", MODE_PRIVATE).edit()
+            .putString("plane", protocol.chosenPlane())
+            .putString("taskName", protocol.chosenTask())
+            .putString("fieldName", protocol.chosenField()).apply();
+    }
+
+    String gliderStatus() {
+        String glider = protocol.chosenPlane();
+        String field = protocol.chosenField();
+        return protocol.found()
+            + (protocol.target().isEmpty() ? "" : "\n" + L.t("Destino: %s", protocol.target()))
+            + "\n" + L.t("Planador: %s", glider.isEmpty() ? L.t("nenhum com polar") : glider)
+            + "\n" + L.t("Destino Casa: %s", field.isEmpty() ? L.t("pista da decolagem") : field);
+    }
+
     /** Reads tasks/Default.tsk off the main thread, every 10 s. */
     private void readTask() {
         String folder = getSharedPreferences("bridge", MODE_PRIVATE).getString("folder", null);
@@ -70,7 +188,8 @@ public class BridgeService extends Service {
         try {
             Uri tree = Uri.parse(folder);
             Uri file = DocumentsContract.buildDocumentUriUsingTree(tree,
-                DocumentsContract.getTreeDocumentId(tree) + "/tasks/Default.tsk");
+                DocumentsContract.getTreeDocumentId(tree) + "/tasks/"
+                    + (protocol.chosenTask().isEmpty() ? "Default" : protocol.chosenTask()) + ".tsk");
             try (InputStream in = getContentResolver().openInputStream(file)) {
                 ByteArrayOutputStream text = new ByteArrayOutputStream();
                 byte[] buffer = new byte[4096];
@@ -80,9 +199,10 @@ public class BridgeService extends Service {
                 protocol.task(new String(text.toByteArray(), StandardCharsets.UTF_8));
             }
             int size = protocol.taskSize();
-            taskStatus = size == 0 ? "Prova: sem pontos no XCSoar" : "Prova: " + size + " pontos";
+            taskStatus = size == 0 ? L.t("Prova: sem pontos no XCSoar") : L.t("Prova: %s pontos", size);
+            if (!protocol.chosenTask().isEmpty()) { taskStatus += " (" + protocol.chosenTask() + ")"; }
         } catch (Exception e) {
-            taskStatus = "Prova: tasks/Default.tsk não encontrada na pasta escolhida";
+            taskStatus = L.t("Prova: tasks/Default.tsk não encontrada na pasta escolhida");
         }
     }
 
@@ -108,10 +228,10 @@ public class BridgeService extends Service {
         super.onCreate();
         NotificationManager notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(
-            "bridge", "Ponte com o relógio", NotificationManager.IMPORTANCE_LOW));
+            "bridge", L.t("Ponte com o relógio"), NotificationManager.IMPORTANCE_LOW));
         startForeground(1, new Notification.Builder(this, "bridge")
             .setContentTitle("XC no pulso")
-            .setContentText("Ponte entre o XCSoar e o relógio ativa")
+            .setContentText(L.t("Ponte entre o XCSoar e o relógio ativa"))
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
             .build());
@@ -126,6 +246,8 @@ public class BridgeService extends Service {
             protocol.home.field(Double.parseDouble(field[0]), Double.parseDouble(field[1]),
                 Double.parseDouble(field[2]));
         }
+        protocol.choose(saved.getString("plane", ""), saved.getString("fieldName", ""));
+        protocol.chooseTask(saved.getString("taskName", ""));
         watch = new WatchLink(this, protocol);
         watch.start();
         try {
@@ -138,13 +260,18 @@ public class BridgeService extends Service {
             }));
             server.start();
         } catch (Exception e) {
-            error = "Porta " + LocalServer.PORT + " ocupada";
+            error = L.t("Porta %s ocupada", LocalServer.PORT);
         }
         main.postDelayed(look, 5000);
         reader = new Thread(() -> {
             try {
-                while (true) {
+                for (int turn = 0; ; turn++) {
+                    listTasks();
+                    followPhone();
                     readTask();
+                    readPlanes();
+                    if (turn % 30 == 0) { readFields(); }
+                    keepChoice();
                     Thread.sleep(10000);
                 }
             } catch (InterruptedException stop) { }
@@ -163,7 +290,7 @@ public class BridgeService extends Service {
         if (intent != null && MARK_HOME.equals(intent.getAction())) {
             boolean marked = protocol.markHome();
             if (marked) { keepHome(); }
-            Toast.makeText(this, marked ? "Pista marcada aqui" : "Sem GPS do XCSoar",
+            Toast.makeText(this, marked ? L.t("Pista marcada aqui") : L.t("Sem GPS do XCSoar"),
                 Toast.LENGTH_LONG).show();
         }
         return START_STICKY;

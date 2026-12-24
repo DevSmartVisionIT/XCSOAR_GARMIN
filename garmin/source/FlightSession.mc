@@ -105,6 +105,12 @@ class FlightSession {
     private var _notice = null;
     private var _noticeAt = 0;
     private var _lastEventId = -1;
+    private var _planes as Array = [];  // Offered by the phone.
+    private var _fields as Array = [];
+    private var _plane = "";
+    private var _tasks as Array = [];
+    private var _task = "";
+    private var _field = "";
     private var _preview = 0;     // Task points ahead of the active one on screen.
     private var _previewAt = 0;
     private var _taskIndex = -1;
@@ -386,6 +392,7 @@ class FlightSession {
         if (seq <= lastSequence) { rejectedPackets += 1; return; }
         lastSequence = seq;
         _remote = data;
+        keepChoices(data);
         _lastPacketAt = System.getTimer();
         packetCount += 1;
         if (!demo) { collectStats(data); }
@@ -581,7 +588,7 @@ class FlightSession {
             setCommand(CMD_IDLE);
         }
         if (changed) {
-            notify(state ? L.t("ARMADO") : L.t("DESARMADO"));
+            notify(state ? L.t("REGISTRADO") : L.t("SEM REGISTRO"));
             if (state) { beep(false); }
         }
     }
@@ -593,7 +600,8 @@ class FlightSession {
             return;
         }
         _lastEventId = id;
-        notify(message.length() > 18 ? message.substring(0, 18) : message);
+        var shown = L.t(message) as String;
+        notify(shown.length() > 18 ? shown.substring(0, 18) : shown);
     }
 
     private function pointReached(data as Dictionary, index) as Void {
@@ -830,6 +838,43 @@ class FlightSession {
         return remote != null ? remote : gate.bearing;
     }
 
+    // The lists come only in some packets, so the last ones are kept.
+    private function keepChoices(data as Dictionary) as Void {
+        var list = data["planes"];
+        if (list instanceof Array) { _planes = list; }
+        list = data["fields"];
+        if (list instanceof Array) { _fields = list; }
+        list = data["tasks"];
+        if (list instanceof Array) { _tasks = list; }
+        var name = data["task"];
+        if (name instanceof String) { _task = name; }
+        name = data["plane"];
+        if (name instanceof String) { _plane = name; }
+        name = data["field"];
+        if (name instanceof String) { _field = name; }
+    }
+
+    function choices(what) as Array {
+        return what.equals("plane") ? _planes : what.equals("task") ? _tasks : _fields;
+    }
+
+    function chosen(what) as String {
+        return what.equals("plane") ? _plane : what.equals("task") ? _task : _field;
+    }
+
+    function pick(what, name as String) as Void {
+        if (what.equals("plane")) { _plane = name; }
+        else if (what.equals("task")) { _task = name; }
+        else { _field = name; }
+        Communications.transmit({
+            "v" => 1, "type" => "select", "what" => what, "name" => name
+        }, null, new PickListener(self));
+    }
+
+    function pickSent(ok) as Void {
+        notify(L.t(ok ? "ENVIADO" : "FALHA NO ENVIO"));
+    }
+
     // First press asks for confirmation, the second one sends.
     function armPressed() as Void {
         if (!demo && !hasRemote()) {
@@ -839,7 +884,7 @@ class FlightSession {
         } else if (demo) {
             _demoArmed = !_demoArmed;
             setCommand(CMD_IDLE);
-            notify(_demoArmed ? L.t("ARMADO (DEMO)") : L.t("DESARMADO (DEMO)"));
+            notify(_demoArmed ? L.t("REGISTRADO (DEMO)") : L.t("CANCELADO (DEMO)"));
             if (_demoArmed) { beep(false); }
         } else {
             _commandId += 1;

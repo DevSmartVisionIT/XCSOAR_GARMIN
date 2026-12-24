@@ -18,6 +18,8 @@ public final class Home {
     private boolean flown;
     private long stillSince = -1;
     int glideRatio = 30;
+    Polar polar;           // Of the chosen glider; null uses the glide ratio.
+    Fields.Field chosen;   // Field picked by the pilot; null follows the take-off.
 
     public synchronized double[] field() {
         return field == null ? null : field.clone();
@@ -51,19 +53,35 @@ public final class Home {
         return altitude - elevation - safety - distance / overGround;
     }
 
+    private static double headwind(Double windFrom, Double windSpeed, double bearing) {
+        return windFrom == null || windSpeed == null ? 0
+            : windSpeed * Math.cos(Math.toRadians(windFrom - bearing));
+    }
+
     /** Adds the field to a watch packet; `target` is used until one is known. */
     void describe(Map<String, Object> packet, double latitude, double longitude,
                   Double altitude, Double safety, Double windFrom, Double windSpeed,
-                  double[] target) {
-        double[] home = field() != null ? field() : target;
+                  double[] target, Double mc) {
+        double[] home = chosen != null
+            ? new double[] {chosen.latitude, chosen.longitude, chosen.elevation}
+            : field() != null ? field() : target;
         if (home == null) { return; }
         double distance = Task.distance(latitude, longitude, home[0], home[1]);
         double bearing = Task.bearing(latitude, longitude, home[0], home[1]);
         packet.put("home_distance_m", (float) distance);
         packet.put("home_bearing_deg", (float) bearing);
         if (altitude == null) { return; }
-        packet.put("home_arrival_m", (float) arrival(altitude, home[2],
-            safety == null ? 300 : safety, distance, bearing, windFrom, windSpeed));
+        double reserve = safety == null ? 300 : safety;
+        double arrival;
+        if (polar == null) {
+            arrival = arrival(altitude, home[2], reserve, distance, bearing, windFrom, windSpeed);
+        } else {
+            double wind = headwind(windFrom, windSpeed, bearing);
+            double ready = mc == null ? 0 : mc;
+            arrival = altitude - home[2] - reserve - polar.heightNeeded(distance, ready, wind);
+            packet.put("stf_mps", (float) polar.speedToFly(ready, wind));
+        }
+        packet.put("home_arrival_m", (float) Math.max(-12000, arrival));
         packet.put("home_estimate", true);
     }
 }
