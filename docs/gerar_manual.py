@@ -1,5 +1,6 @@
 """Writes the user manual (HTML, to be printed to PDF) to the path given."""
 import base64
+import json
 import sys
 from pathlib import Path
 
@@ -9,9 +10,12 @@ def shot(name, caption):
     data = base64.b64encode((SHOTS / (name + '.png')).read_bytes()).decode()
     return f'<figure><img src="data:image/png;base64,{data}"><figcaption>{caption}</figcaption></figure>'
 
+MODELS = json.loads((Path(__file__).parent / 'modelos.json').read_text(encoding='utf-8'))
+models = ''.join(f'<tr><td>{name}</td><td>XCnoPulso-{key}.prg</td></tr>' for key, name in MODELS)
+
 body = f'''
 <h1>XC no pulso — Manual</h1>
-<p>Apoio ao voo de planador no relógio <b>Garmin Forerunner 170</b>, com dados do XCSoar em um
+<p>Apoio ao voo de planador no relógio <b>Garmin</b> de tela redonda (lista no fim), com dados do XCSoar em um
 celular Android. Software livre e gratuito (GPL-2.0-or-later). Versão experimental.</p>
 <div class="warn"><b>Leia antes de voar.</b> Não é instrumento certificado, não foi validado em voo
 e não substitui o XCSoar, os instrumentos do planador nem o julgamento do piloto. A altura de
@@ -22,7 +26,8 @@ a Garmin. Sem garantia de qualquer tipo.</div>
 <table>
 <tr><td><b>Manual-XC-no-pulso.pdf</b></td><td>Este manual</td></tr>
 <tr><td><b>xcnopulso-ponte.apk</b></td><td>Ponte para o celular Android (8 ou mais novo)</td></tr>
-<tr><td><b>XCnoPulso-fr170.prg</b></td><td>App do relógio, só para o Forerunner 170</td></tr>
+<tr><td><b>relogios/XCnoPulso-MODELO.prg</b></td><td>App do relógio; baixe o do seu modelo (lista no fim).
+Só o FR170 foi usado em um relógio de verdade</td></tr>
 <tr><td><b>LICENSE.txt</b></td><td>Licença GPL</td></tr>
 </table>
 <p>Código-fonte: https://github.com/DevSmartVisionIT/XCSOAR_GARMIN</p>
@@ -30,7 +35,7 @@ a Garmin. Sem garantia de qualquer tipo.</div>
 <h2>2. Instalar no relógio</h2>
 <ol>
 <li>Ligue o relógio ao computador pelo cabo USB.</li>
-<li>Copie <b>XCnoPulso-fr170.prg</b> para a pasta <b>GARMIN\\Apps</b> do relógio.</li>
+<li>Copie o <b>.prg</b> do seu modelo para a pasta <b>GARMIN\\Apps</b> do relógio.</li>
 <li>Desconecte o cabo com segurança. O arquivo pode sumir da pasta: o relógio o instala.</li>
 <li>No relógio, procure <b>XC no pulso</b> na lista de atividades e aplicativos.</li>
 </ol>
@@ -58,6 +63,12 @@ Se já houver um init.lua, junte os dois.</li>
 <tr><td><b>BACK</b></td><td>Volta para a tela Voo. Não fecha o app</td></tr>
 </table>
 <p>Idiomas: português, inglês, alemão, francês e espanhol (menu &gt; Idioma / Language).</p>
+
+<h2>Tela ligada em voo</h2>
+<p>Com um voo em andamento, o app pede que a tela fique acesa com 60% de brilho (menu &gt; <b>Tela em voo</b>:
+30%, 60%, 100% ou como está no relógio). Telas AMOLED limitam por quanto tempo um app pode mantê-las
+acesas. Para não apagar, ative no relógio o <b>Always On / Sempre ligado</b> nas configurações de tela
+(se houver a opção "Durante a atividade", ative nela). Gasta mais bateria.</p>
 
 <h2>5. Telas de voo</h2>
 <p>As imagens usam dados de demonstração.</p>
@@ -101,6 +112,12 @@ dois toques registram a sua largada.</p>
 <li>O arquivo IGC gravado pelo relógio não é homologado; o registro oficial continua no XCSoar ou no
 seu logger.</li>
 </ul>
+
+<h2>10. Modelos e arquivos</h2>
+<p>Ficam de fora os relógios de tela quadrada, os Instinct de tela monocromática e os com pouca memória.
+Em relógios de toque sem botões UP/DOWN, deslize a tela para trocar de página. Nos antigos de 240 px o texto
+pode ficar apertado.</p>
+<table>{models}</table>
 '''
 
 style = '''

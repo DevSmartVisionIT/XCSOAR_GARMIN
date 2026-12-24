@@ -176,6 +176,7 @@ class GateDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
         if (id == :name) {
+            if (!(WatchUi has :TextPicker)) { return; } // No keyboard here.
             WatchUi.pushView(new WatchUi.TextPicker(_gate.point), new PointPicker(_gate),
                 WatchUi.SLIDE_LEFT);
             return;

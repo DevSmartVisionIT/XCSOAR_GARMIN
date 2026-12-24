@@ -43,6 +43,7 @@ class FlightSession {
     var autoThermal = true;
     var sound = true;                    // Vario beeps.
     var pitch = 1;                       // Beeps: 0 low, 1 middle, 2 high.
+    var screen = 60;                     // Brightness held in flight, %; 0 = off.
     private var _varioSound;
     var recorder;                        // Garmin activity of the flight.
     private var _circling;
@@ -114,6 +115,8 @@ class FlightSession {
         recorder = new FlightRecorder();
         _circling = new Circling();
         if (Storage.getValue("vario_sound") == false) { sound = false; }
+        var savedScreen = Storage.getValue("screen_flight");
+        if (savedScreen instanceof Number) { screen = savedScreen; }
         var savedPitch = Storage.getValue("vario_pitch");
         if (savedPitch instanceof Number) { pitch = savedPitch; }
         log = new Logbook("log_");
@@ -625,6 +628,33 @@ class FlightSession {
         WatchUi.requestUpdate();
     }
 
+    // Asks for the screen to stay lit while flying. AMOLED watches limit how long
+    // an app may hold it and throw; the watch's Always On setting covers the rest.
+    private function keepScreenOn() as Void {
+        if (screen == 0 || demo || !log.isFlying() || !(Attention has :backlight)) { return; }
+        try {
+            // Brightness levels only exist from Connect IQ 3.2.1.
+            var v = System.getDeviceSettings().monkeyVersion;
+            if (v[0] * 10000 + v[1] * 100 + v[2] >= 30201) {
+                Attention.backlight(screen / 100.0);
+            } else {
+                Attention.backlight(true);
+            }
+        } catch (e) {
+        }
+    }
+
+    function screenName() {
+        return screen == 0 ? L.t("Do relogio") : screen.format("%d") + "%";
+    }
+
+    // 30, 60, 100 % and left to the watch.
+    function nextScreen() as Void {
+        screen = screen == 30 ? 60 : (screen == 60 ? 100 : (screen == 100 ? 0 : 30));
+        Storage.setValue("screen_flight", screen);
+        notify(L.t("TELA ") + screenName());
+    }
+
     function pitchName() {
         return pitch == 0 ? L.t("Grave") : (pitch == 2 ? L.t("Agudo") : L.t("Medio"));
     }
@@ -837,6 +867,7 @@ class FlightSession {
 
     function onTick() as Void {
         var now = System.getTimer();
+        keepScreenOn();
         if (_preview != 0 && now - _previewAt > 15000) { _preview = 0; }
         var waited = now - _commandAt;
         if ((command == CMD_SENDING || command == CMD_SENT) && waited > 10000) {
